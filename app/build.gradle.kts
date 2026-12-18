@@ -1,7 +1,11 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val usePrebuiltNative = providers.gradleProperty("usePrebuiltNative")
+    .map(String::toBoolean).getOrElse(false)
 
 android {
     namespace = "com.limao.unzip"
@@ -30,10 +34,24 @@ android {
         }
     }
 
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
+    sourceSets.getByName("main").jniLibs.setSrcDirs(
+        if (usePrebuiltNative) listOf("src/main/jniLibs") else emptyList<String>(),
+    )
+
+    if (usePrebuiltNative) {
+        listOf("arm64-v8a", "x86_64").forEach { abi ->
+            listOf("libxe.so", "libzstd.so").forEach { library ->
+                require(file("src/main/jniLibs/$abi/$library").isFile) {
+                    "Missing prebuilt native library: $abi/$library"
+                }
+            }
+        }
+    } else {
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                version = "3.22.1"
+            }
         }
     }
 
@@ -44,6 +62,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        compose = true
     }
 }
 
@@ -66,6 +85,19 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
     implementation("androidx.activity:activity-ktx:1.9.3")
+    implementation("androidx.activity:activity-compose:1.10.1")
+
+    val composeBom = platform("androidx.compose:compose-bom:2025.12.01")
+    implementation(composeBom)
+    androidTestImplementation(composeBom)
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.animation:animation")
+    implementation("androidx.compose.material3:material3:1.5.0-alpha18")
+    implementation("androidx.compose.material:material-icons-extended")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test:runner:1.5.2")

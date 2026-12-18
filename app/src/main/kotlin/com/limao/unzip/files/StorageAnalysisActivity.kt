@@ -1,6 +1,10 @@
+@file:OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+)
+
 package com.limao.unzip.files
 
-import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
@@ -8,90 +12,325 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Bundle
 import android.os.Environment
-import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
-import android.widget.LinearLayout
-import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.FolderOff
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.lifecycleScope
 import com.limao.unzip.R
 import com.limao.unzip.engine.error.ErrorCatalog
+import com.limao.unzip.ui.PolarisActionSheet
+import com.limao.unzip.ui.PolarisConfirmDialog
+import com.limao.unzip.ui.PolarisEmptyState
+import com.limao.unzip.ui.PolarisFileThumb
+import com.limao.unzip.ui.PolarisInputDialog
+import com.limao.unzip.ui.PolarisLoadingState
+import com.limao.unzip.ui.PolarisM3ETheme
+import com.limao.unzip.ui.SheetAction
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/**
- * WizTree 式存储分析：treemap 色块按文件/目录大小占比直观展示，
- * 点击目录块进入下级，点击文件块可删除/打开；顶栏返回上级目录。
- */
 class StorageAnalysisActivity : AppCompatActivity() {
 
-    private lateinit var treeView: TreemapView
-    private lateinit var pathView: TextView
-    private lateinit var loading: TextView
-    private var currentDir: File = Environment.getExternalStorageDirectory()
-    private var scanning = false
+    private var currentDir by mutableStateOf(Environment.getExternalStorageDirectory())
+    private var items by mutableStateOf<List<Item>>(emptyList())
+    private var scanning by mutableStateOf(false)
+    private var showListMode by mutableStateOf(false)
+    private var scanJob: Job? = null
 
     data class Item(val path: String, val name: String, val size: Long, val isDir: Boolean)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF16181D.toInt())
-            fitsSystemWindows = true
-        }
-        val bar = LinearLayout(this).apply {
-            setBackgroundColor(0xFF22252B.toInt())
-            setPadding(24, 36, 24, 36)
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        bar.addView(TextView(this).apply {
-            text = "‹"; textSize = 26f; setTextColor(0xFFDDDDDD.toInt()); setPadding(0, 0, 28, 0)
-            setOnClickListener { onBackPressedDispatcher.onBackPressed() }
-        })
-        pathView = TextView(this).apply {
-            textSize = 14f; setTextColor(0xFFEEEEEE.toInt())
-            setTypeface(android.graphics.Typeface.MONOSPACE)
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.START
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        bar.addView(pathView)
-        bar.addView(TextView(this).apply {
-            text = "⬆"; textSize = 20f; setTextColor(0xFF82AAFF.toInt()); setPadding(24, 0, 0, 0)
-            setOnClickListener { goUp() }
-        })
-        root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-
-        loading = TextView(this).apply {
-            text = "扫描中…"
-            textSize = 14f
-            setTextColor(0xFF999999.toInt())
-            gravity = Gravity.CENTER
-        }
-        treeView = TreemapView(this)
-        root.addView(treeView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(loading, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        setContentView(root)
-
-        treeView.onBlockClick = { block ->
-            val f = File(block.path)
-            if (f.isDirectory) {
-                currentDir = f
-                rescan()
-            } else {
-                showFileMenu(f, block.size)
+        currentDir = savedInstanceState?.getString("current_dir")?.let(::File) ?: currentDir
+        enableEdgeToEdge()
+        setContent {
+            PolarisM3ETheme {
+                StorageAnalysisScreen()
             }
         }
-        treeView.onBlockLongClick = { block ->
-            // 长按色块 → 在文件浏览器中打开该路径
+        rescan()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("current_dir", currentDir.absolutePath)
+        super.onSaveInstanceState(outState)
+    }
+
+    @Composable
+    private fun StorageAnalysisScreen() {
+        var selectedFile by remember { mutableStateOf<Pair<File, Long>?>(null) }
+        var renameFile by remember { mutableStateOf<File?>(null) }
+        var deleteFile by remember { mutableStateOf<File?>(null) }
+
+        val rootPath = remember { Environment.getExternalStorageDirectory().absolutePath }
+        val canGoUp = currentDir.absolutePath != rootPath && currentDir.parentFile != null
+
+        BackHandler(enabled = canGoUp) {
+            goUp()
+        }
+
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.surface,
+            topBar = {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = { finish() }) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.navigate_back))
+                        }
+                    },
+                    title = {
+                        Column {
+                            Text(
+                                text = stringResource(R.string.cat_analysis),
+                                style = MaterialTheme.typography.titleLargeEmphasized,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = currentDir.absolutePath,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.StartEllipsis,
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { showListMode = !showListMode }) {
+                            Icon(
+                                imageVector = if (showListMode) Icons.Rounded.GridView else Icons.Rounded.ViewAgenda,
+                                contentDescription = stringResource(if (showListMode) R.string.view_grid else R.string.view_list),
+                            )
+                        }
+                        if (canGoUp) {
+                            IconButton(onClick = ::goUp) {
+                                Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.pick_up))
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                )
+            },
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                when {
+                    scanning -> PolarisLoadingState(
+                        label = stringResource(R.string.preparing),
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                    items.isEmpty() -> PolarisEmptyState(
+                        icon = Icons.Rounded.FolderOff,
+                        title = stringResource(R.string.list_none),
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                    showListMode -> LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        itemsIndexed(items, key = { _, it -> it.path }) { idx, item ->
+                            SegmentedListItem(
+                                onClick = {
+                                    val f = File(item.path)
+                                    if (f.isDirectory) {
+                                        currentDir = f
+                                        rescan()
+                                    } else {
+                                        selectedFile = f to item.size
+                                    }
+                                },
+                                onLongClick = { openInBrowser(item.path) },
+                                shapes = ListItemDefaults.segmentedShapes(index = idx, count = items.size),
+                                colors = ListItemDefaults.segmentedColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                ),
+                                leadingContent = {
+                                    PolarisFileThumb(name = item.name, path = item.path, isDir = item.isDir)
+                                },
+                                trailingContent = {
+                                    Text(
+                                        text = ErrorCatalog.formatBytes(item.size),
+                                        style = MaterialTheme.typography.labelLargeEmphasized,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                },
+                                content = {
+                                    Text(
+                                        text = item.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.MiddleEllipsis,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    else -> Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(12.dp)
+                            .clip(RoundedCornerShape(24.dp)),
+                    ) {
+                        AndroidView(
+                            factory = { ctx ->
+                                TreemapView(ctx).apply {
+                                    onBlockClick = { block ->
+                                        val f = File(block.path)
+                                        if (f.isDirectory) {
+                                            currentDir = f
+                                            rescan()
+                                        } else {
+                                            selectedFile = f to block.size
+                                        }
+                                    }
+                                    onBlockLongClick = { block -> openInBrowser(block.path) }
+                                }
+                            },
+                            update = { view -> view.show(items) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        }
+
+        selectedFile?.let { (file, size) ->
+            PolarisActionSheet(
+                title = file.name,
+                subtitle = "${ErrorCatalog.formatBytes(size)} · ${file.absolutePath}",
+                actions = listOf(
+                    SheetAction(
+                        label = stringResource(R.string.ops_open),
+                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        onClick = { openInBrowser(if (file.isDirectory) file.absolutePath else currentDir.absolutePath) },
+                    ),
+                    SheetAction(
+                        label = stringResource(R.string.ops_rename),
+                        icon = Icons.Rounded.DriveFileRenameOutline,
+                        onClick = { renameFile = file },
+                    ),
+                    SheetAction(
+                        label = stringResource(R.string.ops_delete),
+                        icon = Icons.Rounded.Delete,
+                        destructive = true,
+                        onClick = { deleteFile = file },
+                    ),
+                ),
+                onDismiss = { selectedFile = null },
+            )
+        }
+
+        renameFile?.let { file ->
+            PolarisInputDialog(
+                title = stringResource(R.string.ops_rename),
+                initialValue = file.name,
+                placeholder = stringResource(R.string.input_name),
+                onConfirm = { newName ->
+                    renameFile = null
+                    val target = file.parentFile?.let { File(it, newName) }
+                    if (newName.isNotEmpty() && target != null && !target.exists() && file.renameTo(target)) {
+                        Toast.makeText(this, getString(R.string.renamed_ok), Toast.LENGTH_SHORT).show()
+                        rescan()
+                    } else {
+                        Toast.makeText(this, getString(R.string.name_exists), Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onDismiss = { renameFile = null },
+            )
+        }
+
+        deleteFile?.let { file ->
+            PolarisConfirmDialog(
+                title = stringResource(R.string.ops_delete),
+                message = stringResource(R.string.delete_confirm, file.name),
+                confirmLabel = stringResource(R.string.ops_delete),
+                destructive = true,
+                onConfirm = {
+                    deleteFile = null
+                    Thread {
+                        val ok = if (file.isDirectory) file.deleteRecursively() else file.delete()
+                        runOnUiThread {
+                            Toast.makeText(
+                                this,
+                                getString(if (ok) R.string.deleted_ok else R.string.op_failed),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                            if (ok) rescan()
+                        }
+                    }.start()
+                },
+                onDismiss = { deleteFile = null },
+            )
+        }
+    }
+
+    private fun openInBrowser(path: String) {
+        val file = File(path)
+        val directory = if (file.isDirectory) file else file.parentFile ?: currentDir
+        runCatching {
             startActivity(
                 Intent(this, FileListActivity::class.java).apply {
                     putExtra(FileListActivity.EXTRA_MODE, "browser")
-                    putExtra(FileListActivity.EXTRA_PATH, block.path)
+                    putExtra(FileListActivity.EXTRA_PATH, directory.absolutePath)
                 },
             )
         }
-        rescan()
     }
 
     private fun goUp() {
@@ -102,26 +341,22 @@ class StorageAnalysisActivity : AppCompatActivity() {
     }
 
     private fun rescan() {
-        if (scanning) return
+        scanJob?.cancel()
         scanning = true
-        treeView.visibility = View.GONE
-        loading.visibility = View.VISIBLE
-        pathView.text = currentDir.absolutePath
         val dir = currentDir
-        Thread {
-            val children = dir.listFiles()
-                ?.filter { !it.name.startsWith(".") }
-                ?.map { Item(it.absolutePath, it.name, dirSize(it, 0), it.isDirectory) }
-                ?.sortedByDescending { it.size }
-                ?.take(40)
-                ?: emptyList()
-            runOnUiThread {
-                scanning = false
-                loading.visibility = View.GONE
-                treeView.visibility = View.VISIBLE
-                treeView.show(children)
+        scanJob = lifecycleScope.launch {
+            items = withContext(Dispatchers.IO) {
+                runCatching {
+                    dir.listFiles()
+                        ?.filter { !it.name.startsWith(".") }
+                        ?.map { Item(it.absolutePath, it.name, dirSize(it, 0), it.isDirectory) }
+                        ?.sortedByDescending { it.size }
+                        ?.take(40)
+                        ?: emptyList()
+                }.getOrDefault(emptyList())
             }
-        }.start()
+            scanning = false
+        }
     }
 
     private fun dirSize(f: File, depth: Int): Long {
@@ -134,55 +369,6 @@ class StorageAnalysisActivity : AppCompatActivity() {
             if (sum > MAX_ITEM_BYTES) break
         }
         return sum
-    }
-
-    private fun showFileMenu(f: File, size: Long) {
-        val renameAction = {
-            val input = android.widget.EditText(this).apply { setText(f.name); setSelectAllOnFocus(true) }
-            AlertDialog.Builder(this)
-                .setTitle(getString(R.string.ops_rename))
-                .setView(input)
-                .setPositiveButton("OK") { _, _ ->
-                    val newName = input.text.toString().trim()
-                    val target = f.parentFile?.let { File(it, newName) }
-                    if (newName.isNotEmpty() && target != null && !target.exists() && f.renameTo(target)) {
-                        android.widget.Toast.makeText(this, getString(R.string.renamed_ok), android.widget.Toast.LENGTH_SHORT).show()
-                        rescan()
-                    } else {
-                        android.widget.Toast.makeText(this, getString(R.string.name_exists), android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                }
-                .setNegativeButton(getString(R.string.btn_cancel), null)
-                .show()
-        }
-        AlertDialog.Builder(this)
-            .setTitle(f.name)
-            .setMessage("${ErrorCatalog.formatBytes(size)}\n${f.absolutePath}")
-            .setPositiveButton(getString(R.string.ops_delete)) { _, _ ->
-                Thread {
-                    val ok = if (f.isDirectory) f.deleteRecursively() else f.delete()
-                    runOnUiThread {
-                        android.widget.Toast.makeText(
-                            this,
-                            getString(if (ok) R.string.deleted_ok else R.string.op_failed),
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
-                        if (ok) rescan()
-                    }
-                }.start()
-            }
-            .setNeutralButton(getString(R.string.ops_rename)) { _, _ -> renameAction() }
-            .setNegativeButton(getString(R.string.ops_open)) { _, _ ->
-                runCatching {
-                    startActivity(
-                        Intent(this, FileListActivity::class.java).apply {
-                            putExtra(FileListActivity.EXTRA_MODE, "browser")
-                            putExtra(FileListActivity.EXTRA_PATH, if (f.isDirectory) f.absolutePath else currentDir.absolutePath)
-                        },
-                    )
-                }
-            }
-            .show()
     }
 
     /** treemap 自绘：按大小占比切分矩形，色相按序分布。 */

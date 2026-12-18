@@ -9,6 +9,8 @@ import android.widget.ImageView
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * 缩略图加载（LruCache + 后台采样解码）。
@@ -44,6 +46,23 @@ object Thumbs {
             val bmp = decode(context, key, path) ?: return@execute
             synchronized(cache) { cache[key] = bmp }
             imageView.post { apply(imageView, key, bmp) }
+        }
+    }
+
+    fun cached(key: String): Bitmap? = synchronized(cache) { cache[key] }
+
+    suspend fun load(context: Context, key: String, path: String?): Bitmap? {
+        val hit = synchronized(cache) { cache[key] }
+        if (hit != null) return hit
+        return suspendCancellableCoroutine { continuation ->
+            executor.execute {
+                if (!continuation.isActive) return@execute
+                val bmp = decode(context, key, path)
+                if (bmp != null) {
+                    synchronized(cache) { cache[key] = bmp }
+                }
+                if (continuation.isActive) continuation.resume(bmp)
+            }
         }
     }
 

@@ -1,6 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Polaris 文件</string>
+    <string name="navigate_back">返回</string>
+    <string name="view_list">切换为列表</string>
+    <string name="view_grid">切换为网格</string>
+    <string name="more_actions">更多操作</string>
+    <string name="archive_format">压缩格式</string>
+    <string name="retry">重试</string>
+    <string name="filter_all">全部</string>
+    <string name="filter_spreadsheets">表格</string>
+    <string name="filter_slides">演示</string>
+    <string name="filter_text">文本</string>
+    <string name="filter_other">其他</string>
+    <string name="archive_encrypted">此压缩包已加密</string>
+    <string name="archive_password">密码</string>
+    <string name="retry_password">带密码重试</string>
+    <string name="progress_aborted">任务已取消</string>
 
     <!-- 通知 -->
     <string name="notif_channel_name">任务</string>

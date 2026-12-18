@@ -1,806 +1,1326 @@
+@file:OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+)
+
 package com.limao.unzip
 
-import android.app.AlertDialog
+import android.content.ClipData
+import android.Manifest
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import com.limao.unzip.engine.api.CreateFormat
+import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.provider.Settings
-import android.view.Gravity
-import android.view.View
-import android.view.ViewGroup
-import android.widget.BaseAdapter
-import android.widget.Button
-import android.widget.EditText
-import android.widget.GridLayout
-import android.widget.LinearLayout
-import android.widget.ListView
-import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.GifBox
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SettingsBrightness
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.VideoFile
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
-import androidx.lifecycle.Lifecycle
+import androidx.core.content.ContextCompat
+import android.content.pm.PackageManager
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
-import com.google.android.material.progressindicator.LinearProgressIndicator
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.workDataOf
+import com.limao.unzip.engine.api.CreateFormat
 import com.limao.unzip.engine.error.ErrorCatalog
 import com.limao.unzip.files.ArchiveScanner
 import com.limao.unzip.files.ExtractHistory
+import com.limao.unzip.files.FileItems
 import com.limao.unzip.files.FileListActivity
-
-import com.limao.unzip.files.TextEditorActivity
+import com.limao.unzip.files.FileOpener
+import com.limao.unzip.files.GifConvertActivity
 import com.limao.unzip.files.StorageAnalysisActivity
+import com.limao.unzip.ui.PolarisActionSheet
+import com.limao.unzip.ui.PolarisConfirmDialog
+import com.limao.unzip.ui.PolarisConnectedButtonGroup
+import com.limao.unzip.ui.PolarisEmptyState
+import com.limao.unzip.ui.PolarisFileThumb
+import com.limao.unzip.ui.PolarisFolderPickerSheet
+import com.limao.unzip.ui.PolarisInputDialog
+import com.limao.unzip.ui.PolarisM3ETheme
+import com.limao.unzip.ui.PolarisSectionHeader
+import com.limao.unzip.ui.SheetAction
 import com.limao.unzip.webdav.WebDavActivity
-import kotlinx.coroutines.launch
+import com.limao.unzip.worker.CompressWorker
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** 主页：QQ浏览器式文件管理器（底部 文件/我的 两标签）+ 语言切换。 */
 class MainActivity : AppCompatActivity() {
 
-    private var recentItems: List<RecentItem> = emptyList()
-
     private data class RecentItem(
-        val name: String, val path: String?, val uri: android.net.Uri?,
-        val size: Long, val time: Long, val isExtractedDir: Boolean,
+        val name: String,
+        val path: String?,
+        val uri: Uri?,
+        val size: Long,
+        val time: Long,
+        val isExtractedDir: Boolean,
     )
+
+    private data class StorageSnapshot(
+        val totalBytes: Long,
+        val availBytes: Long,
+        val usedBytes: Long,
+        val percent: Int,
+    )
+
+    private data class CategoryEntry(
+        val key: String,
+        val label: String,
+        val icon: ImageVector,
+        val shape: Shape,
+        val containerColor: Color,
+        val contentColor: Color,
+    )
+
+    private var hasPermission by mutableStateOf(false)
+    private var selectedTab by mutableIntStateOf(lastTab)
+    private var storageSnapshot by mutableStateOf(readStorage())
+    private var categoryCounts by mutableStateOf<Map<String, Int>>(emptyMap())
+    private var recentItems by mutableStateOf<List<RecentItem>>(emptyList())
+    private var recentJob: Job? = null
+    private var countsJob: Job? = null
+    private val storagePermissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        hasPermission = hasStorageAccess()
+        if (hasPermission) refreshData()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         ObjectGraph.init(this)
-        if (!Environment.isExternalStorageManager()) {
-            showPermissionGuide()
-        } else {
-            showHome()
+        hasPermission = hasStorageAccess()
+        selectedTab = savedInstanceState?.getInt("selected_tab", lastTab) ?: lastTab
+
+        setContent {
+            PolarisM3ETheme {
+                if (!hasPermission) {
+                    PermissionGuideScreen(
+                        onGrant = ::requestAllFilesPermission,
+                    )
+                } else {
+                    MainHomeScreen()
+                }
+            }
         }
     }
 
     override fun onResume() {
         super.onResume()
-        if (Environment.isExternalStorageManager()) {
-            if (!homeBuilt) showHome() else refreshRecent()
+        val granted = hasStorageAccess()
+        hasPermission = granted
+        if (granted) {
+            refreshData()
         }
     }
 
-    private var homeBuilt = false
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("selected_tab", selectedTab)
+        super.onSaveInstanceState(outState)
+    }
 
     companion object {
-        /** 当前标签（0=文件 1=工具 2=设置），进程内静态：主题/语言切换导致 Activity 重建后保持。 */
         @Volatile
         var lastTab = 0
     }
 
-    // ---------- 权限引导 ----------
-    private fun showPermissionGuide() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(UiTheme.pageBg())
-            setPadding(48, 48, 48, 48)
-            fitsSystemWindows = true
-        }
-        root.addView(TextView(this).apply {
-            text = "⭐"; textSize = 56f; gravity = Gravity.CENTER
-        })
-        root.addView(TextView(this).apply {
-            text = getString(R.string.app_name)
-            textSize = 24f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setPadding(0, 24, 0, 16)
-        })
-        root.addView(TextView(this).apply {
-            text = getString(R.string.guide_body)
-            textSize = 14f
-            setTextColor(UiTheme.textTertiary())
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 48)
-        })
-        root.addView(Button(this).apply {
-            text = getString(R.string.guide_grant)
-            setOnClickListener {
-                runCatching {
-                    startActivity(
-                        Intent(
-                            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                            Uri.parse("package:$packageName"),
-                        ),
-                    )
-                }
-            }
-        })
-        setContentView(root)
-    }
-
-    // ---------- 主页骨架 ----------
-    private var filesPage: View? = null
-    private var minePage: View? = null
-    private var toolsPage: View? = null
-    private val tabPills = ArrayList<android.widget.FrameLayout>()
-    private val tabIcons = ArrayList<TextView>()
-    private val tabLabels = ArrayList<TextView>()
-
-    private fun showHome() {
-        homeBuilt = true
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(UiTheme.pageBg())
-            fitsSystemWindows = true
-        }
-        val content = android.widget.FrameLayout(this)
-        filesPage = buildFilesPage()
-        toolsPage = buildToolsPage()
-        minePage = buildMinePage()
-        val match = android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        content.addView(filesPage, match)
-        content.addView(toolsPage, match)
-        content.addView(minePage, match)
-        root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-
-        // M3 导航栏：色调底色 + 选中项胶囊指示器（主色调拓展出的容器色）
-        val bottom = LinearLayout(this).apply {
-            setBackgroundColor(UiTheme.navBar())
-            setPadding(0, dp(6), 0, dp(10))
-        }
-        val tabs = listOf(
-            "📁" to getString(R.string.tab_files),
-            "🧰" to getString(R.string.tab_tools),
-            "🛠️" to getString(R.string.tab_mine),
-        )
-        tabPills.clear(); tabIcons.clear(); tabLabels.clear()
-        tabs.forEachIndexed { i, (icon, label) ->
-            val cell = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setOnClickListener { showTab(i) }
-            }
-            val pill = android.widget.FrameLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(58), dp(30)).apply { gravity = Gravity.CENTER_HORIZONTAL }
-            }
-            val ic = TextView(this).apply {
-                text = icon; textSize = 17f; gravity = Gravity.CENTER
-                layoutParams = android.widget.FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
-                )
-            }
-            pill.addView(ic)
-            val lb = TextView(this).apply {
-                text = label; textSize = 11f; gravity = Gravity.CENTER
-                setPadding(0, dp(2), 0, 0)
-            }
-            cell.addView(pill)
-            cell.addView(lb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            bottom.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            tabPills.add(pill); tabIcons.add(ic); tabLabels.add(lb)
-        }
-        root.addView(bottom, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        setContentView(root)
-        showTab(lastTab)
-        refreshRecent()
-    }
-
-    private fun showTab(index: Int) {
-        lastTab = index
-        filesPage?.visibility = if (index == 0) View.VISIBLE else View.GONE
-        toolsPage?.visibility = if (index == 1) View.VISIBLE else View.GONE
-        minePage?.visibility = if (index == 2) View.VISIBLE else View.GONE
-        tabPills.forEachIndexed { i, pill ->
-            val selected = i == index
-            val gd = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                cornerRadius = dp(15).toFloat()
-                setColor(if (selected) UiTheme.chipBg() else 0x00000000)
-            }
-            pill.background = gd
-            val fg = if (selected) UiTheme.accent() else UiTheme.textSecondary()
-            tabIcons[i].setTextColor(fg)
-            tabLabels[i].setTextColor(fg)
-        }
-    }
-
-    /** 文件页：整页滚动（存储卡+宫格+最近文件一起滑，QQ浏览器式丝滑）。 */
-    private var filesScroll: androidx.core.widget.NestedScrollView? = null
-
-    private fun buildFilesPage(): View {
-        val page = androidx.core.widget.NestedScrollView(this).apply {
-            setBackgroundColor(UiTheme.pageBg())
-            isFillViewport = true
-        }
-        filesScroll = page
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        val bar = LinearLayout(this).apply {
-            setBackgroundColor(UiTheme.card())
-            setPadding(24, 40, 24, 32)
-        }
-        bar.addView(TextView(this).apply {
-            text = getString(R.string.tab_files)
-            textSize = 22f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-        })
-        bar.addView(TextView(this).apply {
-            text = getString(R.string.app_name)
-            textSize = 12f
-            setTextColor(UiTheme.accent())
-            gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        content.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        content.addView(buildStorageCard())
-        content.addView(buildCategoryGrid())
-        content.addView(TextView(this).apply {
-            text = getString(R.string.recent_files)
-            textSize = 15f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(28, 24, 28, 8)
-        })
-        recentContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        content.addView(recentContainer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        page.addView(content, android.view.ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        return page
-    }
-
-    private var recentContainer: LinearLayout? = null
-
-    /** 最近文件行（点击打开/进入，长按操作菜单；图片/视频显示封面缩略图）。 */
-    private fun buildRecentRow(item: RecentItem): View {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(UiTheme.card())
-            setPadding(28, 20, 28, 20)
-            isHapticFeedbackEnabled = false
-        }
-        // 图片/视频且有路径 → 加载封面缩略图；否则 Material 矢量图标
-        val isMediaFile = !item.isExtractedDir && item.path != null &&
-            com.limao.unzip.files.Thumbs.hasCover(item.name)
-        if (isMediaFile) {
-            val img = android.widget.ImageView(this).apply {
-                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-                layoutParams = LinearLayout.LayoutParams(dp(46), dp(46))
-            }
-            row.addView(img)
-            com.limao.unzip.files.Thumbs.loadInto(this, item.path!!, item.path, img)
-        } else {
-            row.addView(android.widget.ImageView(this).apply {
-                setImageResource(
-                    when {
-                        item.isExtractedDir -> R.drawable.ic_folder
-                        com.limao.unzip.files.ArchiveScanner.isArchive(item.name) -> R.drawable.ic_archive
-                        else -> com.limao.unzip.files.FileItems.iconResFor(item.name)
-                    },
-                )
-                setColorFilter(UiTheme.accent())
-                setBackgroundResource(R.drawable.archive_icon_bg)
-                layoutParams = LinearLayout.LayoutParams(dp(46), dp(46))
-            })
-        }
-        val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        mid.addView(TextView(this).apply {
-            text = item.name; textSize = 14f; maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-        })
-        mid.addView(TextView(this).apply {
-            text = when {
-                item.isExtractedDir -> getString(R.string.extracted_badge).substringBefore(" ·")
-                item.size > 0 -> ErrorCatalog.formatBytes(item.size)
-                else -> ""
-            }
-            textSize = 12f; setTextColor(UiTheme.textSecondary())
-        })
-        row.addView(mid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = 20 })
-        row.setOnClickListener { openRecent(item) }
-        row.setOnLongClickListener { showRecentOps(item); true }
-        return row
-    }
-
-    /** 打开最近文件：与分类页共用统一分派器（FileOpener），行为完全一致。 */
-    private fun openRecent(item: RecentItem) {
-        com.limao.unzip.files.FileOpener.open(this, item.name, item.path, item.uri, isDirHint = item.isExtractedDir)
-    }
-
-    /** 最近文件长按菜单：打开/重命名/删除/详情/复制路径。 */
-    private fun showRecentOps(item: RecentItem) {
-        val actions = ArrayList<Pair<String, () -> Unit>>()
-        actions.add(getString(R.string.ops_open) to { openRecent(item) })
-        if (item.path != null) {
-            actions.add(getString(R.string.ops_rename) to {
-                val src = File(item.path)
-                val input = EditText(this).apply { setText(src.name); setSelectAllOnFocus(true) }
-                AlertDialog.Builder(this)
-                    .setTitle(getString(R.string.ops_rename))
-                    .setView(input)
-                    .setPositiveButton("OK") { _, _ ->
-                        val newName = input.text.toString().trim()
-                        val target = src.parentFile?.let { File(it, newName) }
-                        if (newName.isNotEmpty() && target != null && !target.exists() && src.renameTo(target)) {
-                            if (item.isExtractedDir) ExtractHistory.updateDst(this, src.absolutePath, target.absolutePath)
-                            toast(getString(R.string.renamed_ok))
-                            refreshRecent()
-                        } else toast(getString(R.string.name_exists))
-                    }
-                    .setNegativeButton(getString(R.string.btn_cancel), null)
-                    .show()
-            })
-            actions.add(getString(R.string.ops_delete) to {
-                AlertDialog.Builder(this)
-                    .setMessage(getString(R.string.delete_confirm, item.name))
-                    .setPositiveButton(getString(R.string.ops_delete)) { _, _ ->
-                        Thread {
-                            val f = File(item.path)
-                            val ok = if (f.isDirectory) f.deleteRecursively() else f.delete()
-                            runOnUiThread {
-                                toast(getString(if (ok) R.string.deleted_ok else R.string.op_failed))
-                                if (ok) refreshRecent()
-                            }
-                        }.start()
-                    }
-                    .setNegativeButton(getString(R.string.btn_cancel), null)
-                    .show()
-            })
-            actions.add(getString(R.string.ops_copy_path) to {
-                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("path", item.path))
-                toast(getString(R.string.copied))
-            })
-        }
-        AlertDialog.Builder(this)
-            .setTitle(item.name)
-            .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
-            .setNegativeButton(getString(R.string.btn_cancel), null)
-            .show()
-    }
-
-    /** 工具页：解压与新建压缩入口（M3 卡片）。 */
-    private fun buildToolsPage(): View {
-        val scroll = androidx.core.widget.NestedScrollView(this).apply {
-            setBackgroundColor(UiTheme.pageBg())
-            isFillViewport = true
-        }
-        val page = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 48, 24, 24)
-        }
-        scroll.addView(page, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-
-        page.addView(TextView(this).apply {
-            text = getString(R.string.tab_tools)
-            textSize = 22f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(8, 8, 8, 4)
-        })
-        page.addView(TextView(this).apply {
-            text = getString(R.string.tools_subtitle)
-            textSize = 12f
-            setTextColor(UiTheme.textSecondary())
-            setPadding(8, 0, 8, 8)
-        })
-
-        // ---- 解压 ----
-        page.addView(sectionLabel(getString(R.string.tools_section_extract)))
-        page.addView(m3Card { card ->
-            card.addView(settingsRow(
-                "📦", getString(R.string.tools_browse_archives), getString(R.string.tools_browse_archives_desc),
-            ) {
-                startActivity(
-                    Intent(this@MainActivity, com.limao.unzip.files.FileListActivity::class.java)
-                        .putExtra(com.limao.unzip.files.FileListActivity.EXTRA_MODE, "archives"),
-                )
-            })
-        })
-
-        // ---- 压缩 ----
-        page.addView(sectionLabel(getString(R.string.tools_section_compress)))
-        page.addView(m3Card { card ->
-            card.addView(settingsRow(
-                "📂", getString(R.string.tools_compress_folder), getString(R.string.tools_compress_folder_desc),
-            ) { showFolderPicker { dir -> askCompressFormat(dir) } })
-            card.addView(divider())
-            card.addView(settingsRow(
-                "🗂️", getString(R.string.tools_compress_multi), getString(R.string.tools_compress_multi_desc),
-            ) {
-                startActivity(
-                    Intent(this@MainActivity, com.limao.unzip.files.FileListActivity::class.java).apply {
-                        putExtra(com.limao.unzip.files.FileListActivity.EXTRA_MODE, "browser")
-                        putExtra(com.limao.unzip.files.FileListActivity.EXTRA_PATH, Environment.getExternalStorageDirectory().absolutePath)
-                    },
-                )
-            })
-        })
-
-        // ---- GIF 表情包 ----
-        page.addView(sectionLabel(getString(R.string.gif_tool_title)))
-        page.addView(m3Card { card ->
-            card.addView(settingsRow(
-                "🎞️", getString(R.string.gif_tool_title), getString(R.string.gif_tool_desc),
-            ) { com.limao.unzip.files.GifConvertActivity.launch(this@MainActivity) })
-        })
-        return scroll
-    }
-
-    /** 选择压缩格式后入队后台压缩（产物固定落在 Download/）。 */
-    private fun askCompressFormat(dir: File) {
-        val formats = listOf(
-            CreateFormat.ZIP to "ZIP",
-            CreateFormat.SEVEN_Z to "7Z",
-            CreateFormat.TAR_GZ to "TAR.GZ",
-        )
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle(getString(R.string.tools_pick_format, dir.name))
-            .setItems(formats.map { it.second }.toTypedArray()) { _, which ->
-                val out = File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                    "${dir.name}.${formats[which].first.extension}",
-                )
-                val request = androidx.work.OneTimeWorkRequestBuilder<com.limao.unzip.worker.CompressWorker>()
-                    .setInputData(
-                        androidx.work.workDataOf(
-                            com.limao.unzip.worker.CompressWorker.KEY_SRC_PATH to dir.absolutePath,
-                            com.limao.unzip.worker.CompressWorker.KEY_OUT_PATH to out.absolutePath,
-                            com.limao.unzip.worker.CompressWorker.KEY_FORMAT to formats[which].first.name,
-                        ),
-                    )
-                    .build()
-                ObjectGraph.resetJobState() // 清掉上一次的进度/终态（须在入队前）
-                androidx.work.WorkManager.getInstance(this).enqueue(request)
-                toast(getString(R.string.toast_compressing, out.name))
-            }
-            .setNegativeButton(getString(R.string.btn_cancel), null)
-            .show()
-    }
-
-    /** 轻量目录选择器：目录列表 + 上一级 + 选中当前目录。 */
-    private fun showFolderPicker(onPick: (File) -> Unit) {
-        var cur = Environment.getExternalStorageDirectory()
-        val titleView = TextView(this).apply {
-            textSize = 13f
-            setTextColor(UiTheme.textSecondary())
-            setPadding(dp(24), dp(18), dp(24), dp(8))
-        }
-        val list = ListView(this).apply { dividerHeight = 0 }
-        fun refresh() {
-            titleView.text = getString(R.string.tools_pick_folder) + "\n" + cur.absolutePath
-            val dirs = runCatching {
-                cur.listFiles { f -> f.isDirectory && !f.name.startsWith(".") }?.sortedBy { it.name.lowercase() }
-            }.getOrNull() ?: emptyList()
-            list.adapter = object : android.widget.BaseAdapter() {
-                override fun getCount(): Int = dirs.size + 1
-                override fun getItem(position: Int): Any? = if (position == 0) null else dirs[position - 1]
-                override fun getItemId(position: Int): Long = position.toLong()
-                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                    val tv = (convertView as? TextView) ?: TextView(this@MainActivity).apply {
-                        textSize = 15f
-                        setPadding(dp(24), dp(14), dp(24), dp(14))
-                    }
-                    tv.text = if (position == 0) "↩︎  .." else "📁 " + dirs[position - 1].name
-                    return tv
-                }
-            }
-            list.setOnItemClickListener { _, _, position, _ ->
-                cur = if (position == 0) (cur.parentFile ?: cur) else dirs[position - 1]
-                refresh()
-            }
-        }
-        refresh()
-        val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        container.addView(titleView)
-        container.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(380)))
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setView(container)
-            .setPositiveButton(getString(R.string.tools_pick_this)) { _, _ -> onPick(cur) }
-            .setNegativeButton(getString(R.string.btn_cancel), null)
-            .show()
-    }
-
-    /** 设置页（M3 仪表盘）：存储概览 + 通用偏好（外观/语言）+ 关于。 */
-    private fun buildMinePage(): View {
-        val scroll = androidx.core.widget.NestedScrollView(this).apply {
-            setBackgroundColor(UiTheme.pageBg())
-            isFillViewport = true
-        }
-        val page = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 48, 24, 24)
-        }
-        scroll.addView(page, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-
-        page.addView(TextView(this).apply {
-            text = getString(R.string.tab_mine)
-            textSize = 22f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(8, 8, 8, 4)
-        })
-        page.addView(TextView(this).apply {
-            text = getString(R.string.mine_subtitle)
-            textSize = 12f
-            setTextColor(UiTheme.textSecondary())
-            setPadding(8, 0, 8, 8)
-        })
-
-        // ---- 存储概览 ----
-        page.addView(sectionLabel(getString(R.string.settings_section_storage)))
-        page.addView(m3Card { card ->
+    private fun readStorage(): StorageSnapshot {
+        return runCatching {
             val stat = StatFs(Environment.getExternalStorageDirectory().absolutePath)
             val total = stat.totalBytes
             val avail = stat.availableBytes
-            val used = total - avail
-            val pct = if (total > 0) (used * 100 / total).toInt() else 0
-            card.addView(TextView(this@MainActivity).apply {
-                text = getString(R.string.storage_title)
-                textSize = 16f
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-            })
-            card.addView(LinearProgressIndicator(this@MainActivity).apply {
-                max = 100
-                setProgress(pct, true)
-                trackCornerRadius = dp(4)
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(12)).apply { topMargin = dp(14) })
-            card.addView(TextView(this@MainActivity).apply {
-                text = "$pct% · ${getString(R.string.used_of, ErrorCatalog.formatBytes(used), ErrorCatalog.formatBytes(total))}"
-                textSize = 12f
-                setTextColor(UiTheme.textSecondary())
-                setPadding(0, dp(10), 0, 0)
-            })
-            card.addView(divider())
-            card.addView(settingsRow("💾", getString(R.string.mine_free, ErrorCatalog.formatBytes(stat.availableBytes)), "") { })
-        })
+            val used = (total - avail).coerceAtLeast(0L)
+            val pct = if (total > 0L) ((used * 100L) / total).toInt().coerceIn(0, 100) else 0
+            StorageSnapshot(total, avail, used, pct)
+        }.getOrElse {
+            StorageSnapshot(0L, 0L, 0L, 0)
+        }
+    }
 
-        // ---- 通用 ----
-        page.addView(sectionLabel(getString(R.string.settings_section_general)))
-        page.addView(m3Card { card ->
-            card.addView(TextView(this@MainActivity).apply {
-                text = getString(R.string.mine_theme)
-                textSize = 15f
-                setPadding(0, dp(4), 0, dp(10))
-            })
-            val savedMode = ThemeStore.saved(this@MainActivity)
-            val themeModes = listOf(
-                getString(R.string.theme_light) to ThemeStore.MODE_LIGHT,
-                getString(R.string.theme_dark) to ThemeStore.MODE_DARK,
-                getString(R.string.theme_system) to ThemeStore.MODE_SYSTEM,
+    private fun refreshData() {
+        storageSnapshot = readStorage()
+        refreshCategoryCounts()
+        refreshRecent()
+    }
+
+    private fun requestAllFilesPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            storagePermissionRequest.launch(
+                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE),
             )
-            card.addView(segmentedGroup(themeModes, savedMode) { ThemeStore.set(applicationContext, it) })
-            card.addView(TextView(this@MainActivity).apply {
-                text = getString(R.string.mine_lang)
-                textSize = 15f
-                setPadding(0, dp(18), 0, dp(10))
-            })
-            val langTags = listOf("中文" to "zh-CN", "English" to "en")
-            val currentTag = AppCompatDelegate.getApplicationLocales().toLanguageTags()
-            val checked = langTags.firstOrNull { currentTag.startsWith(it.second) }?.second ?: "zh-CN"
-            card.addView(segmentedGroup(langTags, checked) { tag ->
-                AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
-            })
-        })
+            return
+        }
+        runCatching {
+            startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:$packageName"),
+                ),
+            )
+        }
+    }
 
-        // ---- 关于 ----
-        page.addView(sectionLabel(getString(R.string.settings_section_about)))
-        page.addView(m3Card { card ->
-            val ver = runCatching {
-                packageManager.getPackageInfo(packageName, 0).versionName
-            }.getOrNull() ?: "?"
-            card.addView(settingsRow("ℹ️", getString(R.string.settings_version), ver) { })
-            card.addView(divider())
-            val granted = Environment.isExternalStorageManager()
-            card.addView(settingsRow(
-                if (granted) "🔓" else "🔒",
-                getString(R.string.settings_permission),
-                getString(if (granted) R.string.mine_perm_granted else R.string.mine_perm_denied),
+    private fun hasStorageAccess(): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Environment.isExternalStorageManager()
+    } else {
+        listOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE).all {
+            ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    @Composable
+    private fun PermissionGuideScreen(onGrant: () -> Unit) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 32.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (!Environment.isExternalStorageManager()) {
-                    runCatching {
-                        startActivity(
-                            Intent(
-                                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                                Uri.parse("package:$packageName"),
+                Box(
+                    modifier = Modifier
+                        .size(96.dp)
+                        .clip(MaterialShapes.Sunny.toShape())
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.FolderOpen,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(44.dp),
+                    )
+                }
+                Spacer(Modifier.height(24.dp))
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.headlineMediumEmphasized,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = stringResource(R.string.guide_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(28.dp))
+                Button(
+                    onClick = onGrant,
+                    contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.guide_grant),
+                        style = MaterialTheme.typography.labelLargeEmphasized,
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun MainHomeScreen() {
+        var actionSheetItem by remember { mutableStateOf<RecentItem?>(null) }
+        var renameItem by remember { mutableStateOf<RecentItem?>(null) }
+        var deleteItem by remember { mutableStateOf<RecentItem?>(null) }
+        var showFolderPicker by remember { mutableStateOf(false) }
+        var compressFormatDir by remember { mutableStateOf<File?>(null) }
+        val tabStateHolder = rememberSaveableStateHolder()
+
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.surface,
+            bottomBar = {
+                ShortNavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ) {
+                    ShortNavigationBarItem(
+                        selected = selectedTab == 0,
+                        onClick = {
+                            selectedTab = 0
+                            lastTab = 0
+                        },
+                        icon = {
+                            Icon(
+                                imageVector = if (selectedTab == 0) Icons.Rounded.Folder else Icons.Outlined.Folder,
+                                contentDescription = stringResource(R.string.tab_files),
+                            )
+                        },
+                        label = { Text(stringResource(R.string.tab_files)) },
+                    )
+                    ShortNavigationBarItem(
+                        selected = selectedTab == 1,
+                        onClick = {
+                            selectedTab = 1
+                            lastTab = 1
+                        },
+                        icon = {
+                            Icon(
+                                imageVector = if (selectedTab == 1) Icons.Rounded.Build else Icons.Outlined.Build,
+                                contentDescription = stringResource(R.string.tab_tools),
+                            )
+                        },
+                        label = { Text(stringResource(R.string.tab_tools)) },
+                    )
+                    ShortNavigationBarItem(
+                        selected = selectedTab == 2,
+                        onClick = {
+                            selectedTab = 2
+                            lastTab = 2
+                        },
+                        icon = {
+                            Icon(
+                                imageVector = if (selectedTab == 2) Icons.Rounded.Settings else Icons.Outlined.Settings,
+                                contentDescription = stringResource(R.string.tab_mine),
+                            )
+                        },
+                        label = { Text(stringResource(R.string.tab_mine)) },
+                    )
+                }
+            },
+        ) { innerPadding ->
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "main_tab",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = innerPadding.calculateBottomPadding()),
+            ) { tab ->
+                tabStateHolder.SaveableStateProvider(tab) {
+                    when (tab) {
+                        0 -> FilesTabContent(
+                            onOpenAllFiles = { onCategory("browser") },
+                            onCategoryClick = ::onCategory,
+                            onRecentClick = ::openRecent,
+                            onRecentLongClick = { actionSheetItem = it },
+                        )
+                        1 -> ToolsTabContent(
+                            onBrowseArchives = { onCategory("archives") },
+                            onCompressFolder = { showFolderPicker = true },
+                            onCompressSelection = { onCategory("browser") },
+                            onOpenGifTool = { GifConvertActivity.launch(this@MainActivity) },
+                        )
+                        else -> SettingsTabContent()
+                    }
+                }
+            }
+        }
+
+        actionSheetItem?.let { item ->
+            val actions = buildList {
+                add(
+                    SheetAction(
+                        label = stringResource(R.string.ops_open),
+                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        onClick = { openRecent(item) },
+                    ),
+                )
+                if (item.path != null) {
+                    add(
+                        SheetAction(
+                            label = stringResource(R.string.ops_rename),
+                            icon = Icons.Rounded.DriveFileRenameOutline,
+                            onClick = { renameItem = item },
+                        ),
+                    )
+                    add(
+                        SheetAction(
+                            label = stringResource(R.string.ops_copy_path),
+                            icon = Icons.Rounded.ContentCopy,
+                            onClick = { copyPath(item.path) },
+                        ),
+                    )
+                    add(
+                        SheetAction(
+                            label = stringResource(R.string.ops_delete),
+                            icon = Icons.Rounded.Delete,
+                            destructive = true,
+                            onClick = { deleteItem = item },
+                        ),
+                    )
+                }
+            }
+            PolarisActionSheet(
+                title = item.name,
+                subtitle = item.path,
+                actions = actions,
+                onDismiss = { actionSheetItem = null },
+            )
+        }
+
+        renameItem?.let { item ->
+            val path = item.path
+            if (path != null) {
+                val src = File(path)
+                PolarisInputDialog(
+                    title = stringResource(R.string.ops_rename),
+                    initialValue = src.name,
+                    placeholder = stringResource(R.string.input_name),
+                    onConfirm = { newName ->
+                        renameItem = null
+                        val target = src.parentFile?.let { File(it, newName) }
+                        if (newName.isNotEmpty() && target != null && !target.exists() && src.renameTo(target)) {
+                            if (item.isExtractedDir) {
+                                ExtractHistory.updateDst(this, src.absolutePath, target.absolutePath)
+                            }
+                            toast(getString(R.string.renamed_ok))
+                            refreshRecent()
+                        } else {
+                            toast(getString(R.string.name_exists))
+                        }
+                    },
+                    onDismiss = { renameItem = null },
+                )
+            }
+        }
+
+        deleteItem?.let { item ->
+            val path = item.path
+            if (path != null) {
+                PolarisConfirmDialog(
+                    title = stringResource(R.string.ops_delete),
+                    message = stringResource(R.string.delete_confirm, item.name),
+                    confirmLabel = stringResource(R.string.ops_delete),
+                    destructive = true,
+                    onConfirm = {
+                        deleteItem = null
+                        Thread {
+                            val file = File(path)
+                            val ok = if (file.isDirectory) file.deleteRecursively() else file.delete()
+                            runOnUiThread {
+                                toast(getString(if (ok) R.string.deleted_ok else R.string.op_failed))
+                                if (ok) refreshData()
+                            }
+                        }.start()
+                    },
+                    onDismiss = { deleteItem = null },
+                )
+            }
+        }
+
+        if (showFolderPicker) {
+            PolarisFolderPickerSheet(
+                title = stringResource(R.string.tools_pick_folder),
+                confirmLabel = stringResource(R.string.tools_pick_this),
+                onPick = { dir -> compressFormatDir = dir },
+                onDismiss = { showFolderPicker = false },
+            )
+        }
+
+        compressFormatDir?.let { dir ->
+            PolarisActionSheet(
+                title = stringResource(R.string.tools_pick_format, dir.name),
+                subtitle = dir.absolutePath,
+                actions = listOf(
+                    SheetAction(
+                        label = "ZIP (.zip)",
+                        icon = Icons.Rounded.FolderZip,
+                        onClick = { enqueueFolderCompress(dir, CreateFormat.ZIP) },
+                    ),
+                    SheetAction(
+                        label = "7Z (.7z)",
+                        icon = Icons.Rounded.Archive,
+                        onClick = { enqueueFolderCompress(dir, CreateFormat.SEVEN_Z) },
+                    ),
+                    SheetAction(
+                        label = "TAR.GZ (.tar.gz)",
+                        icon = Icons.Rounded.FolderZip,
+                        onClick = { enqueueFolderCompress(dir, CreateFormat.TAR_GZ) },
+                    ),
+                ),
+                onDismiss = { compressFormatDir = null },
+            )
+        }
+    }
+
+    @Composable
+    private fun FilesTabContent(
+        onOpenAllFiles: () -> Unit,
+        onCategoryClick: (String) -> Unit,
+        onRecentClick: (RecentItem) -> Unit,
+        onRecentLongClick: (RecentItem) -> Unit,
+    ) {
+        val scheme = MaterialTheme.colorScheme
+        val categories = listOf(
+            CategoryEntry("archives", stringResource(R.string.cat_archives), Icons.Rounded.FolderZip, MaterialShapes.Square.toShape(), scheme.primaryContainer, scheme.onPrimaryContainer),
+            CategoryEntry("download", stringResource(R.string.cat_download), Icons.Rounded.Download, MaterialShapes.Cookie4Sided.toShape(), scheme.secondaryContainer, scheme.onSecondaryContainer),
+            CategoryEntry("images", stringResource(R.string.cat_images), Icons.Rounded.Image, MaterialShapes.Clover4Leaf.toShape(), scheme.tertiaryContainer, scheme.onTertiaryContainer),
+            CategoryEntry("video", stringResource(R.string.cat_video), Icons.Rounded.VideoFile, MaterialShapes.SoftBurst.toShape(), scheme.primaryContainer, scheme.onPrimaryContainer),
+            CategoryEntry("audio", stringResource(R.string.cat_audio), Icons.Rounded.AudioFile, MaterialShapes.Sunny.toShape(), scheme.secondaryContainer, scheme.onSecondaryContainer),
+            CategoryEntry("docs", stringResource(R.string.cat_docs), Icons.Rounded.Description, MaterialShapes.Square.toShape(), scheme.tertiaryContainer, scheme.onTertiaryContainer),
+            CategoryEntry("apk", stringResource(R.string.cat_apk), Icons.Rounded.Android, MaterialShapes.Gem.toShape(), scheme.primaryContainer, scheme.onPrimaryContainer),
+            CategoryEntry("browser", stringResource(R.string.cat_all), Icons.Rounded.FolderOpen, MaterialShapes.Circle.toShape(), scheme.secondaryContainer, scheme.onSecondaryContainer),
+            CategoryEntry("storage", stringResource(R.string.cat_analysis), Icons.Rounded.Memory, MaterialShapes.Cookie6Sided.toShape(), scheme.tertiaryContainer, scheme.onTertiaryContainer),
+            CategoryEntry("recent", stringResource(R.string.cat_recent), Icons.Rounded.History, MaterialShapes.Square.toShape(), scheme.primaryContainer, scheme.onPrimaryContainer),
+            CategoryEntry("webdav", stringResource(R.string.cat_webdav), Icons.Rounded.Cloud, MaterialShapes.Puffy.toShape(), scheme.secondaryContainer, scheme.onSecondaryContainer),
+        )
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.headlineSmallEmphasized,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                actions = {
+                    FilledTonalButton(
+                        onClick = onOpenAllFiles,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(end = 12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FolderOpen,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.cat_all),
+                            style = MaterialTheme.typography.labelLargeEmphasized,
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
+            )
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                item(key = "storage_hero") {
+                    StorageHeroCard(
+                        snapshot = storageSnapshot,
+                        onClick = { onCategoryClick("storage") },
+                    )
+                }
+
+                item(key = "category_grid") {
+                    CategoryGridCard(
+                        categories = categories,
+                        counts = categoryCounts,
+                        onCategoryClick = onCategoryClick,
+                    )
+                }
+
+                item(key = "recent_header") {
+                    PolarisSectionHeader(
+                        title = stringResource(R.string.recent_files),
+                        trailing = {
+                            if (recentItems.isNotEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.count_items, recentItems.size),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                    )
+                }
+
+                if (recentItems.isEmpty()) {
+                    item(key = "recent_empty") {
+                        PolarisEmptyState(
+                            icon = Icons.Rounded.History,
+                            title = stringResource(R.string.list_none),
+                        )
+                    }
+                } else {
+                    item(key = "recent_list") {
+                        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                            recentItems.forEachIndexed { index, item ->
+                                SegmentedListItem(
+                                    onClick = { onRecentClick(item) },
+                                    onLongClick = { onRecentLongClick(item) },
+                                    shapes = ListItemDefaults.segmentedShapes(index = index, count = recentItems.size),
+                                    colors = ListItemDefaults.segmentedColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    ),
+                                    leadingContent = {
+                                        PolarisFileThumb(
+                                            name = item.name,
+                                            path = item.path,
+                                            isDir = item.isExtractedDir,
+                                        )
+                                    },
+                                    supportingContent = {
+                                        val subtitle = when {
+                                            item.isExtractedDir -> stringResource(R.string.extracted_badge).substringBefore(" ·")
+                                            item.size > 0 -> ErrorCatalog.formatBytes(item.size)
+                                            else -> ""
+                                        }
+                                        if (subtitle.isNotEmpty()) {
+                                            Text(
+                                                text = subtitle,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    },
+                                    content = {
+                                        Text(
+                                            text = item.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.MiddleEllipsis,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun StorageHeroCard(
+        snapshot: StorageSnapshot,
+        onClick: () -> Unit,
+    ) {
+        Card(
+            onClick = onClick,
+            shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.storage_title),
+                            style = MaterialTheme.typography.titleMediumEmphasized,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(
+                                R.string.used_of,
+                                ErrorCatalog.formatBytes(snapshot.usedBytes),
+                                ErrorCatalog.formatBytes(snapshot.totalBytes),
                             ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
+                        )
+                    }
+                    Text(
+                        text = "${snapshot.percent}%",
+                        style = MaterialTheme.typography.headlineMediumEmphasized,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                LinearWavyProgressIndicator(
+                    progress = { (snapshot.percent / 100f).coerceIn(0f, 1f) },
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.16f),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun CategoryGridCard(
+        categories: List<CategoryEntry>,
+        counts: Map<String, Int>,
+        onCategoryClick: (String) -> Unit,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                categories.chunked(4).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        rowItems.forEach { cat ->
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 108.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .clickable { onCategoryClick(cat.key) }
+                                    .padding(vertical = 6.dp, horizontal = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(cat.shape)
+                                        .background(cat.containerColor),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = cat.icon,
+                                        contentDescription = cat.label,
+                                        tint = cat.contentColor,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = cat.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                )
+                                val count = counts[cat.key]
+                                if (count != null) {
+                                    Text(
+                                        text = count.toString(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                        repeat(4 - rowItems.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ToolsTabContent(
+        onBrowseArchives: () -> Unit,
+        onCompressFolder: () -> Unit,
+        onCompressSelection: () -> Unit,
+        onOpenGifTool: () -> Unit,
+    ) {
+        val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+        val scheme = MaterialTheme.colorScheme
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
+        ) {
+            LargeFlexibleTopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(R.string.tab_tools),
+                        style = MaterialTheme.typography.headlineMediumEmphasized,
+                    )
+                },
+                subtitle = {
+                    Text(
+                        text = stringResource(R.string.tools_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                scrollBehavior = scrollBehavior,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
+            )
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(key = "extract_section") {
+                    PolarisSectionHeader(title = stringResource(R.string.tools_section_extract))
+                }
+                item(key = "extract_list") {
+                    SegmentedListItem(
+                        onClick = onBrowseArchives,
+                        shapes = ListItemDefaults.shapes(shape = MaterialTheme.shapes.extraLarge),
+                        colors = ListItemDefaults.segmentedColors(
+                            containerColor = scheme.surfaceContainerLow,
+                        ),
+                        leadingContent = {
+                            ToolBadge(
+                                icon = Icons.Rounded.FolderZip,
+                                shape = MaterialShapes.Cookie4Sided.toShape(),
+                                containerColor = scheme.tertiaryContainer,
+                                contentColor = scheme.onTertiaryContainer,
+                            )
+                        },
+                        supportingContent = {
+                            Text(stringResource(R.string.tools_browse_archives_desc))
+                        },
+                        trailingContent = {
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                        },
+                        content = {
+                            Text(
+                                text = stringResource(R.string.tools_browse_archives),
+                                style = MaterialTheme.typography.titleMediumEmphasized,
+                            )
+                        },
+                    )
+                }
+
+                item(key = "compress_section") {
+                    PolarisSectionHeader(title = stringResource(R.string.tools_section_compress))
+                }
+                item(key = "compress_list") {
+                    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                        SegmentedListItem(
+                            onClick = onCompressFolder,
+                            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
+                            colors = ListItemDefaults.segmentedColors(
+                                containerColor = scheme.surfaceContainerLow,
+                            ),
+                            leadingContent = {
+                                ToolBadge(
+                                    icon = Icons.Rounded.CreateNewFolder,
+                                    shape = MaterialShapes.Square.toShape(),
+                                    containerColor = scheme.primaryContainer,
+                                    contentColor = scheme.onPrimaryContainer,
+                                )
+                            },
+                            supportingContent = {
+                                Text(stringResource(R.string.tools_compress_folder_desc))
+                            },
+                            trailingContent = {
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                            },
+                            content = {
+                                Text(
+                                    text = stringResource(R.string.tools_compress_folder),
+                                    style = MaterialTheme.typography.titleMediumEmphasized,
+                                )
+                            },
+                        )
+                        SegmentedListItem(
+                            onClick = onCompressSelection,
+                            shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
+                            colors = ListItemDefaults.segmentedColors(
+                                containerColor = scheme.surfaceContainerLow,
+                            ),
+                            leadingContent = {
+                                ToolBadge(
+                                    icon = Icons.Rounded.SelectAll,
+                                    shape = MaterialShapes.SoftBurst.toShape(),
+                                    containerColor = scheme.secondaryContainer,
+                                    contentColor = scheme.onSecondaryContainer,
+                                )
+                            },
+                            supportingContent = {
+                                Text(stringResource(R.string.tools_compress_multi_desc))
+                            },
+                            trailingContent = {
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                            },
+                            content = {
+                                Text(
+                                    text = stringResource(R.string.tools_compress_multi),
+                                    style = MaterialTheme.typography.titleMediumEmphasized,
+                                )
+                            },
                         )
                     }
                 }
-            })
-            card.addView(divider())
-            card.addView(settingsRow("🛡️", getString(R.string.settings_privacy), getString(R.string.settings_privacy_desc)) { })
-        })
-        return scroll
-    }
 
-    /** M3 卡片：圆角 20dp、无阴影、主题表面色。 */
-    private fun m3Card(content: (LinearLayout) -> Unit): com.google.android.material.card.MaterialCardView {
-        val card = com.google.android.material.card.MaterialCardView(this).apply {
-            radius = dp(20).toFloat()
-            cardElevation = 0f
-            strokeWidth = 0
-            setCardBackgroundColor(UiTheme.card())
-        }
-        val inner = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(18), dp(20), dp(18))
-        }
-        content(inner)
-        card.addView(inner)
-        return card
-    }
-
-    private fun sectionLabel(text: String) = TextView(this).apply {
-        this.text = text
-        textSize = 13f
-        setTypeface(typeface, android.graphics.Typeface.BOLD)
-        setTextColor(UiTheme.textSecondary())
-        setPadding(8, dp(22), 8, dp(8))
-    }
-
-    private fun divider() = View(this).apply {
-        setBackgroundColor(if (UiTheme.isNight()) 0xFF2A2F36.toInt() else 0xFFE9EBEE.toInt())
-    }.also { v ->
-        v.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
-            topMargin = dp(14)
-            bottomMargin = dp(2)
-        }
-    }
-
-    /** 设置行：图标 + 标题 + 右对齐值（onClick 为空则静态展示）。 */
-    private fun settingsRow(icon: String, title: String, value: String, onClick: (() -> Unit)? = null): View =
-        LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(12), 0, dp(12))
-            if (onClick != null) {
-                val out = android.util.TypedValue()
-                theme.resolveAttribute(android.R.attr.selectableItemBackground, out, true)
-                setBackgroundResource(out.resourceId)
-                setOnClickListener { onClick() }
+                item(key = "gif_section") {
+                    PolarisSectionHeader(title = stringResource(R.string.gif_tool_title))
+                }
+                item(key = "gif_list") {
+                    SegmentedListItem(
+                        onClick = onOpenGifTool,
+                        shapes = ListItemDefaults.shapes(shape = MaterialTheme.shapes.extraLarge),
+                        colors = ListItemDefaults.segmentedColors(
+                            containerColor = scheme.surfaceContainerLow,
+                        ),
+                        leadingContent = {
+                            ToolBadge(
+                                icon = Icons.Rounded.GifBox,
+                                shape = MaterialShapes.Clover4Leaf.toShape(),
+                                containerColor = scheme.tertiaryContainer,
+                                contentColor = scheme.onTertiaryContainer,
+                            )
+                        },
+                        supportingContent = {
+                            Text(stringResource(R.string.gif_tool_desc))
+                        },
+                        trailingContent = {
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                        },
+                        content = {
+                            Text(
+                                text = stringResource(R.string.gif_tool_title),
+                                style = MaterialTheme.typography.titleMediumEmphasized,
+                            )
+                        },
+                    )
+                }
             }
-            addView(TextView(this@MainActivity).apply {
-                text = icon; textSize = 18f; setPadding(0, 0, dp(14), 0)
-            })
-            addView(TextView(this@MainActivity).apply {
-                text = title; textSize = 15f
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            if (value.isNotEmpty()) addView(TextView(this@MainActivity).apply {
-                text = value
-                textSize = 13f
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                setTextColor(UiTheme.textSecondary())
-            })
         }
-
-    /** M3 分段按钮组（单选）。 */
-    private fun segmentedGroup(options: List<Pair<String, String>>, checkedValue: String, onSelect: (String) -> Unit): com.google.android.material.button.MaterialButtonToggleGroup {
-        val group = com.google.android.material.button.MaterialButtonToggleGroup(this).apply {
-            isSingleSelection = true
-            setSelectionRequired(true)
-        }
-        options.forEach { (label, value) ->
-            val btn = com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                text = label
-                textSize = 12f
-                isCheckable = true
-                isAllCaps = false
-                id = View.generateViewId()
-                insetTop = 0; insetBottom = 0
-                minWidth = 0
-                setPadding(0, 0, 0, 0)
-            }
-            group.addView(btn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            if (value == checkedValue) group.check(btn.id)
-            btn.setOnClickListener { if (group.checkedButtonId == btn.id) onSelect(value) }
-        }
-        return group
     }
 
-    /** 存储卡 */
-    private fun buildStorageCard(): View {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(UiTheme.card())
-            setPadding(28, 28, 28, 20)
-        }
-        val stat = StatFs(Environment.getExternalStorageDirectory().absolutePath)
-        val total = stat.totalBytes
-        val avail = stat.availableBytes
-        val used = total - avail
-        val pct = if (total > 0) (used * 100 / total).toInt() else 0
-        card.addView(TextView(this).apply {
-            text = getString(R.string.storage_title)
-            textSize = 16f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-        })
-        card.addView(TextView(this).apply {
-            text = getString(R.string.used_of, ErrorCatalog.formatBytes(used), ErrorCatalog.formatBytes(total))
-            textSize = 12f
-            setTextColor(UiTheme.textSecondary())
-            setPadding(0, 4, 0, 8)
-        })
-        val prog = LinearProgressIndicator(this).apply {
-            max = 100
-            setProgress(pct, true)
-            trackCornerRadius = 6
-        }
-        card.addView(prog, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(14)).apply { topMargin = dp(4) })
-        card.addView(TextView(this).apply {
-            text = "$pct%"
-            textSize = 12f
-            setTextColor(UiTheme.accent())
-            setPadding(0, 8, 0, 0)
-        })
-        return card
-    }
-
-    /** 分类宫格 */
-    private val countViews = HashMap<String, TextView>()
-
-    private fun buildCategoryGrid(): View {
-        val grid = GridLayout(this).apply {
-            columnCount = 4
-            setBackgroundColor(UiTheme.card())
-            setPadding(12, 24, 12, 24)
-        }
-        val cats = listOf(
-            R.drawable.ic_archive to getString(R.string.cat_archives) to "archives",
-            R.drawable.ic_get_app to getString(R.string.cat_download) to "download",
-            R.drawable.ic_image to getString(R.string.cat_images) to "images",
-            R.drawable.ic_videocam to getString(R.string.cat_video) to "video",
-            R.drawable.ic_audiotrack to getString(R.string.cat_audio) to "audio",
-            R.drawable.ic_description to getString(R.string.cat_docs) to "docs",
-            R.drawable.ic_android_apk to getString(R.string.cat_apk) to "apk",
-            R.drawable.ic_folder_open to getString(R.string.cat_all) to "browser",
-            R.drawable.ic_memory to getString(R.string.cat_analysis) to "storage",
-            R.drawable.ic_history to getString(R.string.cat_recent) to "recent",
-            R.drawable.ic_cloud to getString(R.string.cat_webdav) to "webdav",
-        )
-        for ((pair, key) in cats) {
-            val (iconRes, name) = pair
-            val cell = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(0, 20, 0, 12)
-            }
-            cell.addView(android.widget.ImageView(this).apply {
-                setImageResource(iconRes)
-                setColorFilter(UiTheme.accent())
-                setBackgroundResource(R.drawable.archive_icon_bg)
-                setPadding(dp(14), dp(14), dp(14), dp(14))
-                layoutParams = LinearLayout.LayoutParams(dp(52), dp(52)).apply { gravity = Gravity.CENTER }
-            })
-            cell.addView(TextView(this).apply {
-                text = name; textSize = 13f; setPadding(0, 8, 0, 0); gravity = Gravity.CENTER
-            })
-            val cnt = TextView(this).apply {
-                text = ""; textSize = 11f; setTextColor(UiTheme.textSecondary()); gravity = Gravity.CENTER
-            }
-            countViews[key] = cnt
-            cell.addView(cnt)
-            cell.setOnClickListener { onCategory(key) }
-            val lp = GridLayout.LayoutParams(
-                GridLayout.spec(GridLayout.UNDEFINED, 1f),
-                GridLayout.spec(GridLayout.UNDEFINED, 1f),
+    @Composable
+    private fun ToolBadge(
+        icon: ImageVector,
+        shape: Shape,
+        containerColor: Color,
+        contentColor: Color,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(shape)
+                .background(containerColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(22.dp),
             )
-            lp.width = 0
-            grid.addView(cell, lp)
         }
-        loadCategoryCounts()
-        return grid
     }
 
-    private fun loadCategoryCounts() {
-        Thread {
-            val counts = HashMap<String, Int>()
-            runCatching { counts["archives"] = ArchiveScanner.scanRoots(this).size }
-            runCatching {
-                counts["download"] = Environment
-                    .getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                    .listFiles()?.count { it.isFile } ?: 0
+    @Composable
+    private fun SettingsTabContent() {
+        val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+        val scheme = MaterialTheme.colorScheme
+        val savedMode = remember { ThemeStore.saved(this) }
+        var selectedThemeMode by remember { mutableStateOf(savedMode) }
+        val langTags = listOf("中文" to "zh-CN", "English" to "en")
+        val currentTag = AppCompatDelegate.getApplicationLocales().toLanguageTags()
+        val effectiveLanguage = resources.configuration.locales[0].language
+        var selectedLang by remember(currentTag, effectiveLanguage) {
+            mutableStateOf(if (effectiveLanguage == "en") "en" else "zh-CN")
+        }
+        val versionName = remember {
+            runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
+        ) {
+            LargeFlexibleTopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(R.string.tab_mine),
+                        style = MaterialTheme.typography.headlineMediumEmphasized,
+                    )
+                },
+                subtitle = {
+                    Text(
+                        text = stringResource(R.string.mine_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurfaceVariant,
+                    )
+                },
+                scrollBehavior = scrollBehavior,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = scheme.surface,
+                    scrolledContainerColor = scheme.surfaceContainer,
+                ),
+            )
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(key = "settings_storage_header") {
+                    PolarisSectionHeader(title = stringResource(R.string.settings_section_storage))
+                }
+                item(key = "settings_storage_card") {
+                    Surface(
+                        shape = RoundedCornerShape(26.dp),
+                        color = scheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.storage_title),
+                                    style = MaterialTheme.typography.titleMediumEmphasized,
+                                    color = scheme.onSurface,
+                                )
+                                Text(
+                                    text = "${storageSnapshot.percent}%",
+                                    style = MaterialTheme.typography.titleLargeEmphasized,
+                                    color = scheme.primary,
+                                )
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            LinearWavyProgressIndicator(
+                                progress = { (storageSnapshot.percent / 100f).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = stringResource(
+                                    R.string.used_of,
+                                    ErrorCatalog.formatBytes(storageSnapshot.usedBytes),
+                                    ErrorCatalog.formatBytes(storageSnapshot.totalBytes),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Storage,
+                                    contentDescription = null,
+                                    tint = scheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.mine_free,
+                                        ErrorCatalog.formatBytes(storageSnapshot.availBytes),
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = scheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item(key = "settings_general_header") {
+                    PolarisSectionHeader(title = stringResource(R.string.settings_section_general))
+                }
+                item(key = "settings_general_card") {
+                    Surface(
+                        shape = RoundedCornerShape(26.dp),
+                        color = scheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.mine_theme),
+                                style = MaterialTheme.typography.titleSmallEmphasized,
+                                color = scheme.onSurface,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            PolarisConnectedButtonGroup(
+                                options = listOf(
+                                    stringResource(R.string.theme_light) to ThemeStore.MODE_LIGHT,
+                                    stringResource(R.string.theme_dark) to ThemeStore.MODE_DARK,
+                                    stringResource(R.string.theme_system) to ThemeStore.MODE_SYSTEM,
+                                ),
+                                selectedValue = selectedThemeMode,
+                                onSelect = { mode ->
+                                    selectedThemeMode = mode
+                                    ThemeStore.set(applicationContext, mode)
+                                },
+                                icons = listOf(
+                                    Icons.Rounded.LightMode,
+                                    Icons.Rounded.DarkMode,
+                                    Icons.Rounded.SettingsBrightness,
+                                ),
+                            )
+                            Spacer(Modifier.height(18.dp))
+                            Text(
+                                text = stringResource(R.string.mine_lang),
+                                style = MaterialTheme.typography.titleSmallEmphasized,
+                                color = scheme.onSurface,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            PolarisConnectedButtonGroup(
+                                options = langTags,
+                                selectedValue = selectedLang,
+                                onSelect = { tag ->
+                                    selectedLang = tag
+                                    AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
+                                },
+                            )
+                        }
+                    }
+                }
+
+                item(key = "settings_about_header") {
+                    PolarisSectionHeader(title = stringResource(R.string.settings_section_about))
+                }
+                item(key = "settings_about_list") {
+                    val granted = hasPermission
+                    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                        SegmentedListItem(
+                            onClick = {},
+                            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3),
+                            colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainerLow),
+                            leadingContent = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Info,
+                                    contentDescription = null,
+                                    tint = scheme.primary,
+                                )
+                            },
+                            trailingContent = {
+                                Text(
+                                    text = versionName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = scheme.onSurfaceVariant,
+                                )
+                            },
+                            content = {
+                                Text(
+                                    text = stringResource(R.string.settings_version),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            },
+                        )
+                        SegmentedListItem(
+                            onClick = { if (!granted) requestAllFilesPermission() },
+                            shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3),
+                            colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainerLow),
+                            leadingContent = {
+                                Icon(
+                                    imageVector = if (granted) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                                    contentDescription = null,
+                                    tint = scheme.primary,
+                                )
+                            },
+                            trailingContent = {
+                                Text(
+                                    text = stringResource(if (granted) R.string.mine_perm_granted else R.string.mine_perm_denied),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = scheme.onSurfaceVariant,
+                                )
+                            },
+                            content = {
+                                Text(
+                                    text = stringResource(R.string.settings_permission),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            },
+                        )
+                        SegmentedListItem(
+                            onClick = {},
+                            shapes = ListItemDefaults.segmentedShapes(index = 2, count = 3),
+                            colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainerLow),
+                            leadingContent = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Shield,
+                                    contentDescription = null,
+                                    tint = scheme.primary,
+                                )
+                            },
+                            trailingContent = {
+                                Text(
+                                    text = stringResource(R.string.settings_privacy_desc),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = scheme.onSurfaceVariant,
+                                )
+                            },
+                            content = {
+                                Text(
+                                    text = stringResource(R.string.settings_privacy),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            },
+                        )
+                    }
+                }
             }
-            runCatching { counts.putAll(com.limao.unzip.files.FileItems.counts(this)) }
-            runOnUiThread {
-                for ((k, v) in counts) countViews[k]?.text = v.toString()
+        }
+    }
+
+    private fun openRecent(item: RecentItem) {
+        FileOpener.open(this, item.name, item.path, item.uri, isDirHint = item.isExtractedDir)
+    }
+
+    private fun copyPath(path: String) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("path", path))
+        toast(getString(R.string.copied))
+    }
+
+    private fun enqueueFolderCompress(dir: File, format: CreateFormat) {
+        val out = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            "${dir.name}.${format.extension}",
+        )
+        val request = OneTimeWorkRequestBuilder<CompressWorker>()
+            .setInputData(
+                workDataOf(
+                    CompressWorker.KEY_SRC_PATH to dir.absolutePath,
+                    CompressWorker.KEY_OUT_PATH to out.absolutePath,
+                    CompressWorker.KEY_FORMAT to format.name,
+                ),
+            )
+            .build()
+        ObjectGraph.resetJobState()
+        WorkManager.getInstance(this).enqueue(request)
+        toast(getString(R.string.toast_compressing, out.name))
+    }
+
+    private fun refreshCategoryCounts() {
+        if (countsJob?.isActive == true) return
+        countsJob = lifecycleScope.launch {
+            categoryCounts = withContext(Dispatchers.IO) {
+                val counts = HashMap<String, Int>()
+                runCatching { counts["archives"] = ArchiveScanner.scanRoots(this@MainActivity).size }
+                runCatching {
+                    counts["download"] = Environment
+                        .getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                        .listFiles()?.count { it.isFile } ?: 0
+                }
+                runCatching { counts.putAll(FileItems.counts(this@MainActivity)) }
+                counts
             }
-        }.start()
+        }
     }
 
     private fun onCategory(key: String) {
@@ -821,39 +1341,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** 最近文件：首页与「最近文件」分类共用同一数据源（FileItems.recentMixed），保证两处显示一致。 */
     private fun refreshRecent() {
-        Thread {
-            val top = com.limao.unzip.files.FileItems.recentMixed(this)
-            runOnUiThread {
-                recentItems = top.map { e ->
+        recentJob?.cancel()
+        recentJob = lifecycleScope.launch {
+            recentItems = withContext(Dispatchers.IO) {
+                FileItems.recentMixed(this@MainActivity).map { e ->
                     RecentItem(e.name, e.path, e.uri, e.size, e.time, e.isDir)
                 }
-                renderRecent()
             }
-        }.start()
-    }
-
-    private fun renderRecent() {
-        val container = recentContainer ?: return
-        container.removeAllViews()
-        if (recentItems.isEmpty()) {
-            container.addView(TextView(this).apply {
-                text = getString(R.string.list_none)
-                textSize = 13f; setTextColor(UiTheme.textSecondary())
-                setPadding(28, 16, 28, 16)
-            })
-            return
         }
-        recentItems.forEach { container.addView(buildRecentRow(it)) }
-        // 动态添加后强制 NestedScrollView 重算可滚动区域
-        filesScroll?.requestLayout()
     }
 
     private fun toast(msg: String) {
-        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
-
-
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 }

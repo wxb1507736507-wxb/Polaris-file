@@ -1,3 +1,8 @@
+@file:OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+)
+
 package com.limao.unzip.files
 
 import android.app.Activity
@@ -14,18 +19,54 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
-import android.view.Gravity
-import android.view.View
-import android.view.ViewGroup
-import android.widget.HorizontalScrollView
-import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.children
+import androidx.annotation.RequiresApi
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.GifBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.limao.unzip.R
+import com.limao.unzip.ui.PolarisConnectedButtonGroup
+import com.limao.unzip.ui.PolarisM3ETheme
 import java.io.File
 import java.io.FileOutputStream
 
@@ -42,160 +83,197 @@ import java.io.FileOutputStream
 class GifConvertActivity : AppCompatActivity() {
 
     private var source: Uri? = null
-    private var sourceName: String = ""
-    private var converting = false
+    private var sourceName by mutableStateOf("")
+    private var isVideoSelected by mutableStateOf(false)
+    private var converting by mutableStateOf(false)
+    private var showProgress by mutableStateOf(false)
+    private var progressPercent by mutableIntStateOf(0)
+    private var statusMessage by mutableStateOf("")
 
-    private lateinit var nameLabel: TextView
-    private lateinit var optionsBox: LinearLayout
-    private lateinit var statusText: TextView
-    private lateinit var progress: ProgressBar
-    private lateinit var convertBtn: TextView
-
-    private var fps = 10
-    private var durationSec = 10
-    private var targetWidth = 720
-    private var dither = true
+    private var fps by mutableIntStateOf(10)
+    private var durationSec by mutableIntStateOf(10)
+    private var targetWidth by mutableIntStateOf(720)
+    private var dither by mutableStateOf(true)
 
     private val fpsValues = listOf(5, 10, 15)
     private val durValues = listOf(5, 10, 15)
     private val widthValues = listOf(480, 720, 1080)
     private val mainHandler = Handler(Looper.getMainLooper())
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val night = com.limao.unzip.UiTheme.isNight()
-        val pageBg = com.limao.unzip.UiTheme.pageBg()
-        val cardBg = com.limao.unzip.UiTheme.card()
-        val fgPrimary = if (night) 0xFFEEEEEE.toInt() else 0xFF1D1B20.toInt()
-        val fgSecondary = if (night) 0xFFDDDDDD.toInt() else 0xFF1D1B20.toInt()
-        val fgMuted = if (night) 0xFF999999.toInt() else 0xFF666666.toInt()
-        val accent = if (night) 0xFF82AAFF.toInt() else 0xFF1296DB.toInt()
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(pageBg)
-            fitsSystemWindows = true
-        }
-        val bar = LinearLayout(this).apply {
-            setBackgroundColor(com.limao.unzip.UiTheme.navBar())
-            setPadding(dp(6), dp(8), dp(6), dp(8))
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        bar.addView(TextView(this).apply {
-            text = "‹"; textSize = 26f; setTextColor(fgSecondary); setPadding(dp(6), 0, dp(14), 0)
-            setOnClickListener { finish() }
-        })
-        bar.addView(TextView(this).apply {
-            text = getString(R.string.gif_tool_title); textSize = 16f; setTextColor(fgPrimary)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-
-        val body = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(16))
-        }
-        root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-
-        fun card(): LinearLayout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(cardBg)
-        }
-        fun marginCard(v: View) = body.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
-
-        // ---- 选择文件卡片 ----
-        val pickCard = card()
-        pickCard.addView(TextView(this).apply {
-            text = getString(R.string.gif_pick_source); textSize = 13f; setTextColor(fgMuted)
-            setPadding(dp(16), dp(12), dp(16), 0)
-        })
-        pickCard.addView(TextView(this).apply {
-            text = "📁 " + getString(R.string.btn_pick_file); textSize = 15f; setTextColor(accent)
-            setPadding(dp(16), dp(10), dp(16), dp(6))
-            setOnClickListener { pickFile.launch(arrayOf("video/*", "image/*")) }
-        })
-        nameLabel = TextView(this).apply {
-            textSize = 14f; setTextColor(fgPrimary)
-            setPadding(dp(16), 0, dp(16), dp(12))
-            maxLines = 2
-            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-            text = getString(R.string.gif_none_selected)
-        }
-        pickCard.addView(nameLabel)
-        marginCard(pickCard)
-
-        // ---- 选项卡片（仅视频显示）----
-        optionsBox = card()
-        fun label(labelStr: String) = TextView(this).apply {
-            text = labelStr; textSize = 13f; setTextColor(fgMuted); setPadding(dp(16), dp(12), dp(16), dp(2))
-        }
-        fun chipRow(values: List<String>, def: Int = 0): HorizontalScrollView {
-            val row = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-            val inner = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(12), dp(6), dp(12), dp(2)) }
-            values.forEachIndexed { idx, item ->
-                inner.addView(TextView(this).apply {
-                    text = item; textSize = 14f
-                    setPadding(dp(14), dp(8), dp(14), dp(8))
-                    if (idx == def) {
-                        isSelected = true
-                        setBackgroundResource(R.drawable.chip_selected)
-                        setTextColor(accent)
-                    } else {
-                        setBackgroundResource(R.drawable.chip_normal)
-                        setTextColor(fgSecondary)
-                    }
-                    setOnClickListener { v ->
-                        inner.children.forEach { c ->
-                            (c as TextView).isSelected = false
-                            c.setBackgroundResource(R.drawable.chip_normal)
-                            c.setTextColor(fgSecondary)
-                        }
-                        (v as TextView).isSelected = true
-                        v.setBackgroundResource(R.drawable.chip_selected)
-                        v.setTextColor(accent)
-                    }
-                })
+        enableEdgeToEdge()
+        setContent {
+            PolarisM3ETheme {
+                GifConvertScreen()
             }
-            row.addView(inner)
-            return row
         }
-        optionsBox.addView(label(getString(R.string.gif_opt_fps)))
-        optionsBox.addView(chipRow(fpsValues.map { it.toString() }, def = 1))
-        optionsBox.addView(label(getString(R.string.gif_opt_duration)))
-        optionsBox.addView(chipRow(durValues.map { "$it s" }, def = 1))
-        optionsBox.addView(label(getString(R.string.gif_opt_width)))
-        optionsBox.addView(chipRow(widthValues.map { it.toString() }, def = 1))
-        optionsBox.addView(label(getString(R.string.gif_opt_quality)))
-        optionsBox.addView(chipRow(listOf(getString(R.string.gif_quality_fast), getString(R.string.gif_quality_hd)), def = 1))
-        optionsBox.visibility = View.GONE
-        marginCard(optionsBox)
+    }
 
-        // ---- 转换按钮 ----
-        convertBtn = TextView(this).apply {
-            text = "🎞️ " + getString(R.string.gif_convert_start); textSize = 16f; setTextColor(0xFFFFFFFF.toInt())
-            gravity = Gravity.CENTER
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            setBackgroundColor(accent)
-            setOnClickListener { startConvert() }
-        }
-        body.addView(convertBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(16)
-        })
+    @Composable
+    private fun GifConvertScreen() {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.surface,
+            topBar = {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = { finish() }) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
+                        }
+                    },
+                    title = {
+                        Text(
+                            text = stringResource(R.string.gif_tool_title),
+                            style = MaterialTheme.typography.titleLargeEmphasized,
+                        )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                )
+            },
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.gif_pick_source),
+                            style = MaterialTheme.typography.labelLargeEmphasized,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = sourceName.ifEmpty { stringResource(R.string.gif_none_selected) },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.MiddleEllipsis,
+                        )
+                        FilledTonalButton(
+                            onClick = { pickFile.launch(arrayOf("video/*", "image/*")) },
+                            enabled = !converting,
+                        ) {
+                            Icon(Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.btn_pick_file))
+                        }
+                    }
+                }
 
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            visibility = View.GONE
-        }
-        body.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(12)
-        })
+                if (isVideoSelected) {
+                    Surface(
+                        shape = RoundedCornerShape(26.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            OptionSection(title = stringResource(R.string.gif_opt_fps)) {
+                                PolarisConnectedButtonGroup(
+                                    options = fpsValues.map { it.toString() to it },
+                                    selectedValue = fps,
+                                    onSelect = { if (!converting) fps = it },
+                                )
+                            }
+                            OptionSection(title = stringResource(R.string.gif_opt_duration)) {
+                                PolarisConnectedButtonGroup(
+                                    options = durValues.map { "$it s" to it },
+                                    selectedValue = durationSec,
+                                    onSelect = { if (!converting) durationSec = it },
+                                )
+                            }
+                            OptionSection(title = stringResource(R.string.gif_opt_width)) {
+                                PolarisConnectedButtonGroup(
+                                    options = widthValues.map { it.toString() to it },
+                                    selectedValue = targetWidth,
+                                    onSelect = { if (!converting) targetWidth = it },
+                                )
+                            }
+                            OptionSection(title = stringResource(R.string.gif_opt_quality)) {
+                                PolarisConnectedButtonGroup(
+                                    options = listOf(
+                                        stringResource(R.string.gif_quality_fast) to false,
+                                        stringResource(R.string.gif_quality_hd) to true,
+                                    ),
+                                    selectedValue = dither,
+                                    onSelect = { if (!converting) dither = it },
+                                )
+                            }
+                        }
+                    }
+                }
 
-        statusText = TextView(this).apply {
-            textSize = 13f; setTextColor(fgMuted); setPadding(dp(4), dp(8), dp(4), dp(8))
+                Button(
+                    onClick = ::startConvert,
+                    enabled = !converting,
+                    contentPadding = PaddingValues(vertical = 15.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.GifBox, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.gif_convert_start),
+                        style = MaterialTheme.typography.titleSmallEmphasized,
+                    )
+                }
+
+                if (showProgress) {
+                    LinearWavyProgressIndicator(
+                        progress = { (progressPercent / 100f).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                if (statusMessage.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = statusMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(14.dp),
+                        )
+                    }
+                }
+            }
         }
-        body.addView(statusText)
-        setContentView(root)
+    }
+
+    @Composable
+    private fun OptionSection(
+        title: String,
+        content: @Composable () -> Unit,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLargeEmphasized,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            content()
+        }
     }
 
     private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -205,11 +283,9 @@ class GifConvertActivity : AppCompatActivity() {
         }
         source = uri
         sourceName = queryDisplayName(uri) ?: "media"
-        nameLabel.text = sourceName
-        val isVideo = isVideoSource(uri)
-        optionsBox.visibility = if (isVideo) View.VISIBLE else View.GONE
-        statusText.text = ""
-        if (isVideo) readChips()
+        isVideoSelected = isVideoSource(uri)
+        statusMessage = ""
+        showProgress = false
     }
 
     private fun queryDisplayName(uri: Uri): String? = runCatching {
@@ -229,35 +305,13 @@ class GifConvertActivity : AppCompatActivity() {
         return listOf(".mp4", ".mov", ".mkv", ".webm", ".avi", ".3gp", ".flv", ".ts", ".m4v", ".wmv", ".mpg", ".mpeg").any { name.endsWith(it) }
     }
 
-    /** 从选项组读取选择（未选默认第一项）。 */
-    private fun readChips() {
-        val groups = optionsBox.children.filterIsInstance<HorizontalScrollView>().toList()
-        fun sel(group: HorizontalScrollView): Int {
-            val inner = group.getChildAt(0) as ViewGroup
-            var picked = 0
-            var seen = 0
-            inner.children.forEach { c ->
-                if (c.isSelected) picked = seen
-                seen++
-            }
-            return picked
-        }
-        if (groups.size >= 4) {
-            fps = fpsValues[sel(groups[0]).coerceIn(0, fpsValues.lastIndex)]
-            durationSec = durValues[sel(groups[1]).coerceIn(0, durValues.lastIndex)]
-            targetWidth = widthValues[sel(groups[2]).coerceIn(0, widthValues.lastIndex)]
-            dither = sel(groups[3]) == 1
-        }
-    }
-
     private fun startConvert() {
         val uri = source ?: run { Toast.makeText(this, R.string.gif_pick_source, Toast.LENGTH_SHORT).show(); return }
         if (converting) return
         converting = true
-        convertBtn.isEnabled = false
-        convertBtn.alpha = 0.5f
-        progress.visibility = View.VISIBLE
-        progress.progress = 0
+        showProgress = true
+        progressPercent = 0
+        statusMessage = getString(R.string.gif_converting)
 
         val isVideo = isVideoSource(uri)
         val name = sourceName.substringBeforeLast('.').ifEmpty { "gif" }
@@ -276,18 +330,16 @@ class GifConvertActivity : AppCompatActivity() {
 
     private fun onConvertDone(result: Result<Unit>, out: File) {
         converting = false
-        convertBtn.isEnabled = true
-        convertBtn.alpha = 1f
         result.fold(
             onSuccess = {
-                progress.progress = 100
-                statusText.text = getString(R.string.gif_done, out.absolutePath)
+                progressPercent = 100
+                statusMessage = getString(R.string.gif_done, out.absolutePath)
                 Toast.makeText(this, getString(R.string.gif_done, out.name), Toast.LENGTH_LONG).show()
                 android.media.MediaScannerConnection.scanFile(this, arrayOf(out.absolutePath), arrayOf("image/gif"), null)
             },
             onFailure = {
-                statusText.text = getString(R.string.gif_failed, it.message ?: "unknown")
-                progress.visibility = View.GONE
+                statusMessage = getString(R.string.gif_failed, it.message ?: "unknown")
+                showProgress = false
             },
         )
     }
@@ -435,8 +487,8 @@ class GifConvertActivity : AppCompatActivity() {
             val total = ((minOf(videoDurUs, durationSec * 1_000_000L).toDouble() / 1_000_000.0) * fps).toInt().coerceIn(1, 600)
             fun report(step: Int, phase: String) {
                 runOnUiThread {
-                    progress.progress = step * 100 / total
-                    statusText.text = "$phase ${step * 100 / total}%"
+                    progressPercent = step * 100 / total
+                    statusMessage = "$phase ${step * 100 / total}%"
                 }
             }
             var leadFailures = 0
@@ -459,8 +511,8 @@ class GifConvertActivity : AppCompatActivity() {
         CodecFrameExtractor(this, uri).use { ex ->
             val grid = ex.sampleGrid(dw, dh, fps, durationSec) { done, tot ->
                 runOnUiThread {
-                    progress.progress = done * 100 / tot
-                    statusText.text = "${getString(R.string.gif_phase_palette)} ${done * 100 / tot}%"
+                    progressPercent = done * 100 / tot
+                    statusMessage = "${getString(R.string.gif_phase_palette)} ${done * 100 / tot}%"
                 }
             }
             // 黑帧过滤
@@ -470,8 +522,8 @@ class GifConvertActivity : AppCompatActivity() {
             }
             encodeGrid(out, dw, dh, 100 / fps, dither, grid) { step, phase ->
                 runOnUiThread {
-                    progress.progress = step * 100 / total
-                    statusText.text = "$phase ${step * 100 / total}%"
+                    progressPercent = step * 100 / total
+                    statusMessage = "$phase ${step * 100 / total}%"
                 }
             }
         }
@@ -483,8 +535,8 @@ class GifConvertActivity : AppCompatActivity() {
         val total = ((minOf(videoDurUs, durationSec * 1_000_000L).toDouble() / 1_000_000.0) * fps).toInt().coerceIn(1, 600)
         fun report(step: Int, phase: String) {
             runOnUiThread {
-                progress.progress = step * 100 / total
-                statusText.text = "$phase ${step * 100 / total}%"
+                progressPercent = step * 100 / total
+                statusMessage = "$phase ${step * 100 / total}%"
             }
         }
         val mmr = MediaMetadataRetriever()
@@ -572,6 +624,7 @@ class GifConvertActivity : AppCompatActivity() {
     }
 
     /** 动图（AnimatedImageDrawable）按 10fps 逐帧抓取 → 编码为循环 GIF（主线程抓帧，后台编码） */
+    @RequiresApi(28)
     private fun captureAnimated(drawable: AnimatedImageDrawable, out: File) {
         val maxFrames = 100
         val intervalMs = 100L

@@ -1,72 +1,175 @@
+@file:OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalFoundationApi::class,
+)
+
 package com.limao.unzip.files
 
-import android.app.AlertDialog
-import com.limao.unzip.UiTheme
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
-import android.text.Editable
-import android.text.TextWatcher
-import android.view.Gravity
-import android.view.View
-import android.view.ViewGroup
-import android.widget.BaseAdapter
-import android.widget.EditText
-import android.widget.GridView
-import android.widget.HorizontalScrollView
-import android.widget.LinearLayout
-import android.widget.ListView
-import android.widget.AbsListView
-import android.widget.ProgressBar
-import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
+import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.automirrored.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FolderOff
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SplitButtonDefaults
+import androidx.compose.material3.SplitButtonLayout
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.lifecycleScope
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.limao.unzip.ObjectGraph
 import com.limao.unzip.R
+import com.limao.unzip.engine.api.CompressRequest
 import com.limao.unzip.engine.api.CreateFormat
+import com.limao.unzip.engine.api.ExtractResult
 import com.limao.unzip.engine.error.ErrorCatalog
+import com.limao.unzip.io.AndroidFileArchiveOutput
+import com.limao.unzip.ui.PolarisActionSheet
+import com.limao.unzip.ui.PolarisConfirmDialog
+import com.limao.unzip.ui.PolarisEmptyState
+import com.limao.unzip.ui.PolarisFileThumb
+import com.limao.unzip.ui.PolarisFolderPickerSheet
+import com.limao.unzip.ui.PolarisInputDialog
+import com.limao.unzip.ui.PolarisLoadingState
+import com.limao.unzip.ui.PolarisM3ETheme
+import com.limao.unzip.ui.SheetAction
 import com.limao.unzip.worker.CompressWorker
-import com.limao.unzip.worker.ExtractionWorker
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * 统一列表页（QQ浏览器样式）：archives/download/images/video/audio/docs/apk/browser 七类。
- * 文档分类带子类筛选；长按文件 → 重命名/删除/详情/复制路径/编辑（MT 管理器式）；
- * 浏览器可新建文件夹/文件、搜索、压缩当前文件夹。
- */
 class FileListActivity : AppCompatActivity() {
 
     private var mode: String = "archives"
     private var browserPath: String? = null
     private var titleText: String = ""
-    private var docFilter = 0
-    private var searchQuery: String = ""
-
-    private var items: List<Entry> = emptyList()
-    private var shown: List<Entry> = emptyList()
-    private lateinit var adapter: ItemAdapter
-    private lateinit var titleView: TextView
-    private lateinit var countView: TextView
-    private lateinit var emptyView: TextView
-    private lateinit var listView: AbsListView
-    private lateinit var loading: ProgressBar
-    private var chipsRow: LinearLayout? = null
     private val dfmt = SimpleDateFormat("yyyy/M/d", Locale.getDefault())
-    private var dualMode = false // onCreate 读取（字段初始化早于 base context attach 会 NPE）
+
+    private var dualMode by mutableStateOf(false)
+    private var isLoading by mutableStateOf(true)
+    private var items by mutableStateOf<List<Entry>>(emptyList())
+    private var docFilter by mutableIntStateOf(0)
+    private var searchQuery by mutableStateOf("")
+    private var searchVisible by mutableStateOf(false)
+    private val selection = mutableStateMapOf<String, Entry>()
+    private var reloadJob: Job? = null
+    private var restoredSelection: Set<String> = emptySet()
+    private var loadError by mutableStateOf(false)
+
+    private data class RenameExtConfirm(
+        val entry: Entry,
+        val newName: String,
+        val oldExt: String,
+        val newExt: String,
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         dualMode = getSharedPreferences("ui", MODE_PRIVATE).getBoolean("dual", false)
         mode = intent.getStringExtra(EXTRA_MODE) ?: "archives"
-        browserPath = intent.getStringExtra(EXTRA_PATH)
+        browserPath = intent.getStringExtra(EXTRA_PATH) ?: Environment.getExternalStorageDirectory().absolutePath
+        searchQuery = savedInstanceState?.getString("search_query").orEmpty()
+        searchVisible = savedInstanceState?.getBoolean("search_visible") ?: false
+        docFilter = savedInstanceState?.getInt("doc_filter") ?: 0
+        restoredSelection = savedInstanceState?.getStringArrayList("selection")?.toSet() ?: emptySet()
+        ObjectGraph.init(this)
         titleText = when (mode) {
             "archives" -> getString(R.string.cat_archives)
             "download" -> getString(R.string.cat_download)
@@ -80,247 +183,789 @@ class FileListActivity : AppCompatActivity() {
             else -> getString(R.string.cat_all)
         }
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(UiTheme.pageBg())
-            fitsSystemWindows = true
-        }
-        // 顶栏：‹ 标题 计数 🔍 ＋
-        val bar = LinearLayout(this).apply {
-            setBackgroundColor(UiTheme.card())
-            setPadding(24, 40, 24, 40)
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        bar.addView(TextView(this).apply {
-            text = "‹"; textSize = 26f; setPadding(0, 0, 32, 0)
-            setOnClickListener { finish() }
-        })
-        titleView = TextView(this).apply {
-            text = titleText; textSize = 20f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            maxLines = 1
-        }
-        countView = TextView(this).apply {
-            textSize = 13f; setTextColor(UiTheme.textSecondary())
-            gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        bar.addView(countView)
-        bar.addView(TextView(this).apply {
-            text = if (dualMode) "☰" else "▦"; textSize = 18f; setPadding(24, 0, 12, 0)
-            setOnClickListener { toggleLayout() }
-        })
-        bar.addView(TextView(this).apply {
-            text = "🔍"; textSize = 18f; setPadding(24, 0, 24, 0)
-            setOnClickListener { showSearchDialog() }
-        })
-        if (mode == "browser") {
-            bar.addView(TextView(this).apply {
-                text = "＋"; textSize = 22f
-                setOnClickListener { showNewDialog() }
-            })
-        }
-        root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-
-        if (mode == "docs") buildDocChips(root)
-
-        loading = ProgressBar(this)
-        root.addView(loading, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER })
-        emptyView = TextView(this).apply {
-            text = getString(R.string.list_none); setTextColor(UiTheme.textSecondary()); gravity = Gravity.CENTER
-            setPadding(0, 200, 0, 0); visibility = View.GONE
-        }
-        listView = if (dualMode) {
-            GridView(this).apply {
-                numColumns = 2
-                horizontalSpacing = dp(6)
-                verticalSpacing = dp(6)
-                setPadding(dp(8), dp(8), dp(8), dp(8))
-                isHapticFeedbackEnabled = false
+        setContent {
+            PolarisM3ETheme {
+                FileListScreen()
             }
-        } else {
-            ListView(this).apply { divider = null; isHapticFeedbackEnabled = false }
         }
-        adapter = ItemAdapter()
-        listView.adapter = adapter
-        root.addView(listView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(emptyView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-
-        // 多选操作条（选择模式显示，替代压缩行）
-        opsBar = buildOpsBar()
-        root.addView(opsBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        opsBar?.visibility = View.GONE
-
-        if (mode == "browser") {
-            compressRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                isBaselineAligned = false
-            }
-            listOf(getString(R.string.compress_zip) to CreateFormat.ZIP, getString(R.string.compress_7z) to CreateFormat.SEVEN_Z, getString(R.string.compress_tgz) to CreateFormat.TAR_GZ).forEach { (label, fmt) ->
-                compressRow!!.addView(android.widget.Button(this).apply {
-                    text = label; textSize = 12f; maxLines = 1
-                    com.limao.unzip.UiTheme.applyTonalButton(this)
-                    setOnClickListener { startCompress(File(browserPath!!), fmt) }
-                }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(4) })
-            }
-            root.addView(compressRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
-        setContentView(root)
-        reload()
     }
 
     override fun onResume() {
         super.onResume()
-        // 返回页面时重扫（MediaStore/文件系统变化即时可见）
-        if (this::adapter.isInitialized) reload()
+        reload()
     }
 
-    private var opsBar: LinearLayout? = null
-    private var compressRow: LinearLayout? = null
-    private val selection = LinkedHashMap<String, Entry>()
-    private val inSelect: Boolean get() = selection.isNotEmpty()
-
-    // ---------- 多选模式（电脑式文件操作） ----------
-
-    private fun buildOpsBar(): LinearLayout {
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(UiTheme.card())
-            setPadding(12, 10, 12, 12)
-            visibility = View.GONE
-        }
-        val selTitle = TextView(this).apply {
-            textSize = 13f; setTextColor(UiTheme.accent())
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 8)
-            tag = "title"
-        }
-        bar.addView(selTitle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        fun row(): LinearLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
-        val r1 = row()
-        val r2 = row()
-        fun addBtn(parent: LinearLayout, label: String, enabled: () -> Boolean, action: () -> Unit) {
-            parent.addView(android.widget.Button(this).apply {
-                text = label; textSize = 12f; maxLines = 1
-                isEnabled = true
-                com.limao.unzip.UiTheme.applyTonalButton(this, outlined = label == getString(R.string.sel_exit))
-                setOnClickListener { if (enabled()) action() }
-            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(3) })
-        }
-        addBtn(r1, getString(R.string.sel_all), { true }) { selectAll() }
-        addBtn(r1, getString(R.string.sel_copy), { selection.isNotEmpty() }) { opCopyMove(move = false) }
-        addBtn(r1, getString(R.string.sel_move), { selection.isNotEmpty() }) { opCopyMove(move = true) }
-        addBtn(r1, getString(R.string.sel_delete), { selection.isNotEmpty() }) { opDeleteSelected() }
-        addBtn(r2, getString(R.string.sel_rename), { selection.size == 1 }) { opRenameSelected() }
-        addBtn(r2, getString(R.string.sel_compress), { selection.isNotEmpty() }) { opCompressSelected() }
-        addBtn(r2, getString(R.string.sel_share), { selection.isNotEmpty() }) { opShareSelected() }
-        addBtn(r2, getString(R.string.sel_exit), { true }) { exitSelection() }
-        bar.addView(r1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        bar.addView(r2, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        return bar
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("search_query", searchQuery)
+        outState.putBoolean("search_visible", searchVisible)
+        outState.putInt("doc_filter", docFilter)
+        outState.putStringArrayList("selection", ArrayList(selection.keys + restoredSelection))
+        super.onSaveInstanceState(outState)
     }
 
-    private fun updateChrome() {
-        val n = selection.size
-        opsBar?.visibility = if (inSelect) View.VISIBLE else View.GONE
-        compressRow?.visibility = if (mode == "browser" && !inSelect) View.VISIBLE else View.GONE
-        if (inSelect) {
-            opsBar?.findViewWithTag<TextView>("title")?.text = getString(R.string.sel_title, n)
-            countView.text = getString(R.string.sel_title, n)
-        } else {
-            applyFilter()
+    @Composable
+    private fun FileListScreen() {
+        val shown by remember(items, docFilter, searchQuery) {
+            derivedStateOf {
+                items.filter { e ->
+                    !FileItems.isInternalTemp(e.name) &&
+                        (mode != "docs" || docFilter == 0 || FileItems.docGroup(e.name) == docFilter - 1) &&
+                        (searchQuery.isEmpty() || e.name.contains(searchQuery, ignoreCase = true))
+                }
+            }
         }
-        adapter.notifyDataSetChanged()
+        val inSelect = selection.isNotEmpty()
+
+        var opsEntry by remember { mutableStateOf<Entry?>(null) }
+        var detailsEntry by remember { mutableStateOf<Entry?>(null) }
+        var renameEntryState by remember { mutableStateOf<Entry?>(null) }
+        var renameExtConfirm by remember { mutableStateOf<RenameExtConfirm?>(null) }
+        var deleteSingleEntry by remember { mutableStateOf<Entry?>(null) }
+        var confirmDeleteMulti by remember { mutableStateOf(false) }
+        var showNewSheet by remember { mutableStateOf(false) }
+        var newItemIsDir by remember { mutableStateOf<Boolean?>(null) }
+        var copyMoveTarget by remember { mutableStateOf<Boolean?>(null) }
+
+        BackHandler(enabled = inSelect || searchVisible) {
+            if (inSelect) {
+                selection.clear()
+            } else if (searchVisible) {
+                searchVisible = false
+                searchQuery = ""
+            }
+        }
+
+        val countSubtitle = when {
+            inSelect -> stringResource(R.string.sel_title, selection.size)
+            searchQuery.isNotEmpty() -> stringResource(R.string.search_badge, shown.size, searchQuery)
+            else -> stringResource(R.string.count_items, shown.size)
+        }
+
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.surface,
+            topBar = {
+                Column {
+                    TopAppBar(
+                        navigationIcon = {
+                            IconButton(
+                                onClick = {
+                                    if (inSelect) selection.clear() else finish()
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = if (inSelect) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = stringResource(if (inSelect) R.string.sel_exit else R.string.navigate_back),
+                                )
+                            }
+                        },
+                        title = {
+                            Column {
+                                Text(
+                                    text = if (inSelect) stringResource(R.string.sel_title, selection.size) else titleText,
+                                    style = MaterialTheme.typography.titleLargeEmphasized,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = countSubtitle,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
+                        actions = {
+                            if (inSelect) {
+                                IconButton(onClick = { selectAll(shown) }) {
+                                    Icon(Icons.Rounded.SelectAll, contentDescription = stringResource(R.string.sel_all))
+                                }
+                            } else {
+                                IconButton(onClick = ::toggleLayout) {
+                                    Icon(
+                                        imageVector = if (dualMode) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
+                                        contentDescription = stringResource(if (dualMode) R.string.view_list else R.string.view_grid),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        searchVisible = !searchVisible
+                                        if (!searchVisible) searchQuery = ""
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = if (searchVisible) Icons.Rounded.Close else Icons.Rounded.Search,
+                                        contentDescription = stringResource(R.string.search_hint),
+                                    )
+                                }
+                                if (mode == "browser") {
+                                    IconButton(onClick = { showNewSheet = true }) {
+                                        Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.new_folder))
+                                    }
+                                }
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = if (inSelect) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
+                        ),
+                    )
+
+                    AnimatedVisibility(visible = searchVisible && !inSelect) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                singleLine = true,
+                                placeholder = { Text(stringResource(R.string.search_hint)) },
+                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                                trailingIcon = {
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { searchQuery = "" }) {
+                                            Icon(Icons.Rounded.Close, contentDescription = null)
+                                        }
+                                    }
+                                },
+                                shape = RoundedCornerShape(24.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+
+                    if (mode == "docs") {
+                        val docLabels = listOf(
+                            stringResource(R.string.filter_all), "PDF", "Word",
+                            stringResource(R.string.filter_spreadsheets), stringResource(R.string.filter_slides),
+                            stringResource(R.string.filter_text), stringResource(R.string.filter_other),
+                        )
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            itemsIndexed(docLabels) { idx, label ->
+                                FilterChip(
+                                    selected = docFilter == idx,
+                                    onClick = { docFilter = idx },
+                                    label = { Text(label) },
+                                    leadingIcon = if (docFilter == idx) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            bottomBar = {
+                when {
+                    inSelect -> SelectionBottomBar(
+                        selectedCount = selection.size,
+                        onSelectAll = { selectAll(shown) },
+                        onCopy = { copyMoveTarget = false },
+                        onMove = { copyMoveTarget = true },
+                        onDelete = { confirmDeleteMulti = true },
+                        onRename = { selection.values.firstOrNull()?.let { renameEntryState = it } },
+                        onCompress = ::opCompressSelected,
+                        onShare = ::opShareSelected,
+                        onExit = { selection.clear() },
+                    )
+                    mode == "browser" && browserPath != null -> BrowserCompressBar(
+                        onCompress = { fmt -> startCompress(File(browserPath!!), fmt) },
+                    )
+                }
+            },
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                when {
+                    isLoading -> PolarisLoadingState(modifier = Modifier.align(Alignment.Center))
+                    loadError -> PolarisEmptyState(
+                        icon = Icons.Rounded.FolderOff,
+                        title = stringResource(R.string.op_failed),
+                        modifier = Modifier.align(Alignment.Center),
+                        action = { FilledTonalButton(onClick = ::reload) { Text(stringResource(R.string.retry)) } },
+                    )
+                    shown.isEmpty() -> PolarisEmptyState(
+                        icon = Icons.Rounded.FolderOff,
+                        title = stringResource(R.string.list_none),
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                    dualMode -> LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        items(shown, key = { it.path ?: "${it.uri}_${it.name}_${it.time}" }) { entry ->
+                            val isSelected = entry.path != null && selection.containsKey(entry.path)
+                            FileGridCard(
+                                entry = entry,
+                                selected = isSelected,
+                                onClick = {
+                                    if (inSelect && entry.path != null) toggleSelect(entry) else onEntry(entry)
+                                },
+                                onLongClick = {
+                                    if (entry.path != null) toggleSelect(entry) else opsEntry = entry
+                                },
+                                onMoreClick = { opsEntry = entry },
+                            )
+                        }
+                    }
+                    else -> LazyColumn(
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        itemsIndexed(shown, key = { _, it -> it.path ?: "${it.uri}_${it.name}_${it.time}" }) { index, entry ->
+                            val isSelected = entry.path != null && selection.containsKey(entry.path)
+                            SegmentedListItem(
+                                onClick = {
+                                    if (inSelect && entry.path != null) toggleSelect(entry) else onEntry(entry)
+                                },
+                                onLongClick = {
+                                    if (entry.path != null) toggleSelect(entry) else opsEntry = entry
+                                },
+                                shapes = ListItemDefaults.segmentedShapes(index = index, count = shown.size),
+                                colors = ListItemDefaults.segmentedColors(
+                                    containerColor = if (isSelected) {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerLow
+                                    },
+                                ),
+                                leadingContent = {
+                                    PolarisFileThumb(
+                                        name = entry.name,
+                                        path = entry.path,
+                                        isDir = entry.isDir,
+                                        thumbKey = entry.thumbKey,
+                                        selected = isSelected,
+                                    )
+                                },
+                                supportingContent = {
+                                    Text(
+                                        text = subOf(entry),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                trailingContent = {
+                                    if (!inSelect) {
+                                        IconButton(onClick = { opsEntry = entry }) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.MoreVert,
+                                                contentDescription = stringResource(R.string.more_actions),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                },
+                                content = {
+                                    Text(
+                                        text = entry.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.MiddleEllipsis,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        opsEntry?.let { entry ->
+            val actions = buildList {
+                if (entry.path != null) {
+                    if (isTextName(entry.name)) {
+                        add(
+                            SheetAction(
+                                label = stringResource(R.string.ops_edit),
+                                icon = Icons.Rounded.Edit,
+                                onClick = { openEditor(File(entry.path)) },
+                            ),
+                        )
+                    }
+                    add(
+                        SheetAction(
+                            label = stringResource(R.string.ops_rename),
+                            icon = Icons.Rounded.DriveFileRenameOutline,
+                            onClick = { renameEntryState = entry },
+                        ),
+                    )
+                    add(
+                        SheetAction(
+                            label = stringResource(R.string.ops_copy_path),
+                            icon = Icons.Rounded.ContentCopy,
+                            onClick = { copyPath(entry.path) },
+                        ),
+                    )
+                    add(
+                        SheetAction(
+                            label = stringResource(R.string.ops_delete),
+                            icon = Icons.Rounded.Delete,
+                            destructive = true,
+                            onClick = { deleteSingleEntry = entry },
+                        ),
+                    )
+                }
+                add(
+                    SheetAction(
+                        label = stringResource(R.string.ops_details),
+                        icon = Icons.Rounded.Info,
+                        onClick = { detailsEntry = entry },
+                    ),
+                )
+            }
+            PolarisActionSheet(
+                title = entry.name,
+                subtitle = entry.path,
+                actions = actions,
+                onDismiss = { opsEntry = null },
+            )
+        }
+
+        detailsEntry?.let { entry ->
+            val file = entry.path?.let { File(it) }
+            val msg = buildString {
+                append(entry.name).append('\n')
+                append(if (entry.isDir) getString(R.string.kind_folder) else entry.kindLabel.ifEmpty { "file" }).append('\n')
+                if (file != null) {
+                    append(file.absolutePath).append('\n')
+                    if (!entry.isDir) append(ErrorCatalog.formatBytes(entry.size)).append('\n')
+                    append(dfmt.format(Date(if (entry.time > 0) entry.time else file.lastModified())))
+                } else {
+                    append(ErrorCatalog.formatBytes(entry.size)).append('\n').append(dfmt.format(Date(entry.time)))
+                }
+            }
+            AlertDialog(
+                onDismissRequest = { detailsEntry = null },
+                shape = RoundedCornerShape(28.dp),
+                title = {
+                    Text(
+                        text = stringResource(R.string.details_title),
+                        style = MaterialTheme.typography.headlineSmallEmphasized,
+                    )
+                },
+                text = { Text(msg, style = MaterialTheme.typography.bodyMedium) },
+                confirmButton = {
+                    Button(onClick = { detailsEntry = null }) { Text("OK") }
+                },
+            )
+        }
+
+        renameEntryState?.let { entry ->
+            PolarisInputDialog(
+                title = stringResource(R.string.ops_rename),
+                initialValue = entry.name,
+                placeholder = stringResource(R.string.input_name),
+                onConfirm = { newName ->
+                    renameEntryState = null
+                    if (newName.isEmpty() || newName == entry.name || entry.path == null) return@PolarisInputDialog
+                    val target = File(entry.path).parentFile?.let { File(it, newName) } ?: return@PolarisInputDialog
+                    if (target.exists()) {
+                        toast(getString(R.string.name_exists))
+                        return@PolarisInputDialog
+                    }
+                    val oldExt = entry.name.substringAfterLast('.', "")
+                    val newExt = newName.substringAfterLast('.', "")
+                    val extChanged = !entry.isDir && oldExt != newExt && (oldExt.isNotEmpty() || newExt.isNotEmpty())
+                    if (extChanged) {
+                        renameExtConfirm = RenameExtConfirm(entry, newName, oldExt, newExt)
+                    } else {
+                        performRename(entry, newName)
+                    }
+                },
+                onDismiss = { renameEntryState = null },
+            )
+        }
+
+        renameExtConfirm?.let { pending ->
+            PolarisConfirmDialog(
+                title = stringResource(R.string.ops_rename),
+                message = stringResource(
+                    R.string.rename_ext_confirm,
+                    pending.oldExt.ifEmpty { "—" },
+                    pending.newExt.ifEmpty { "—" },
+                ),
+                confirmLabel = "OK",
+                onConfirm = {
+                    renameExtConfirm = null
+                    performRename(pending.entry, pending.newName)
+                },
+                onDismiss = { renameExtConfirm = null },
+            )
+        }
+
+        deleteSingleEntry?.let { entry ->
+            PolarisConfirmDialog(
+                title = stringResource(R.string.ops_delete),
+                message = stringResource(R.string.delete_confirm, entry.name),
+                confirmLabel = stringResource(R.string.ops_delete),
+                destructive = true,
+                onConfirm = {
+                    deleteSingleEntry = null
+                    val path = entry.path ?: return@PolarisConfirmDialog
+                    Thread {
+                        val f = File(path)
+                        val ok = if (f.isDirectory) f.deleteRecursively() else f.delete()
+                        runOnUiThread {
+                            toast(getString(if (ok) R.string.deleted_ok else R.string.toast_cant_open, entry.name))
+                            if (ok) reload()
+                        }
+                    }.start()
+                },
+                onDismiss = { deleteSingleEntry = null },
+            )
+        }
+
+        if (confirmDeleteMulti) {
+            val paths = selection.keys.toList()
+            PolarisConfirmDialog(
+                title = stringResource(R.string.sel_delete),
+                message = stringResource(R.string.confirm_delete_multi, paths.size),
+                confirmLabel = stringResource(R.string.sel_delete),
+                destructive = true,
+                onConfirm = {
+                    confirmDeleteMulti = false
+                    Thread {
+                        val ok = paths.all { p ->
+                            val f = File(p)
+                            if (f.isDirectory) f.deleteRecursively() else f.delete()
+                        }
+                        runOnUiThread {
+                            toast(getString(if (ok) R.string.op_done else R.string.op_failed))
+                            reload()
+                        }
+                    }.start()
+                },
+                onDismiss = { confirmDeleteMulti = false },
+            )
+        }
+
+        if (showNewSheet) {
+            PolarisActionSheet(
+                title = titleText,
+                actions = listOf(
+                    SheetAction(
+                        label = stringResource(R.string.new_folder),
+                        icon = Icons.Rounded.CreateNewFolder,
+                        onClick = { newItemIsDir = true },
+                    ),
+                    SheetAction(
+                        label = stringResource(R.string.new_file),
+                        icon = Icons.AutoMirrored.Rounded.NoteAdd,
+                        onClick = { newItemIsDir = false },
+                    ),
+                ),
+                onDismiss = { showNewSheet = false },
+            )
+        }
+
+        newItemIsDir?.let { isDir ->
+            val dirPath = browserPath
+            if (dirPath != null) {
+                PolarisInputDialog(
+                    title = stringResource(if (isDir) R.string.new_folder else R.string.new_file),
+                    initialValue = "new_${System.currentTimeMillis() / 1000}",
+                    placeholder = stringResource(R.string.input_name),
+                    onConfirm = { name ->
+                        newItemIsDir = null
+                        if (name.isEmpty()) return@PolarisInputDialog
+                        val target = File(File(dirPath), name)
+                        if (target.exists()) {
+                            toast(getString(R.string.name_exists))
+                        } else {
+                            val ok = if (isDir) target.mkdirs() else runCatching { target.createNewFile() }.getOrDefault(false)
+                            toast(getString(if (ok) R.string.created_ok else R.string.toast_cant_open, name))
+                            if (ok) reload()
+                        }
+                    },
+                    onDismiss = { newItemIsDir = null },
+                )
+            }
+        }
+
+        copyMoveTarget?.let { isMove ->
+            PolarisFolderPickerSheet(
+                title = stringResource(R.string.pick_folder_title),
+                confirmLabel = stringResource(R.string.pick_here),
+                onPick = { dst ->
+                    copyMoveTarget = null
+                    executeCopyMove(dst, isMove)
+                },
+                onDismiss = { copyMoveTarget = null },
+            )
+        }
+    }
+
+    @Composable
+    private fun FileGridCard(
+        entry: Entry,
+        selected: Boolean,
+        onClick: () -> Unit,
+        onLongClick: () -> Unit,
+        onMoreClick: () -> Unit,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = if (selected) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                ),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PolarisFileThumb(
+                        name = entry.name,
+                        path = entry.path,
+                        isDir = entry.isDir,
+                        thumbKey = entry.thumbKey,
+                        selected = selected,
+                        size = 48.dp,
+                        cornerRadius = 14.dp,
+                    )
+                    IconButton(onClick = onMoreClick) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more_actions))
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = entry.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.MiddleEllipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subOf(entry),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun BrowserCompressBar(onCompress: (CreateFormat) -> Unit) {
+        var selectedFormatName by rememberSaveable { mutableStateOf(CreateFormat.ZIP.name) }
+        var expanded by remember { mutableStateOf(false) }
+        val formats = listOf(
+            stringResource(R.string.compress_zip) to CreateFormat.ZIP,
+            stringResource(R.string.compress_7z) to CreateFormat.SEVEN_Z,
+            stringResource(R.string.compress_tgz) to CreateFormat.TAR_GZ,
+        )
+        val selectedFormat = formats.first { it.second.name == selectedFormatName }
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                SplitButtonLayout(
+                    leadingButton = {
+                        SplitButtonDefaults.TonalLeadingButton(onClick = { onCompress(selectedFormat.second) }) {
+                            Icon(Icons.Rounded.FolderZip, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(selectedFormat.first, maxLines = 2)
+                        }
+                    },
+                    trailingButton = {
+                        Box {
+                            SplitButtonDefaults.TonalTrailingButton(
+                                checked = expanded,
+                                onCheckedChange = { expanded = it },
+                            ) {
+                                Icon(Icons.Rounded.ArrowDropDown, contentDescription = stringResource(R.string.archive_format))
+                            }
+                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                formats.forEach { (label, format) ->
+                                    DropdownMenuItem(
+                                        text = { Text(label) },
+                                        onClick = { selectedFormatName = format.name; expanded = false },
+                                    )
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun SelectionBottomBar(
+        selectedCount: Int,
+        onSelectAll: () -> Unit,
+        onCopy: () -> Unit,
+        onMove: () -> Unit,
+        onDelete: () -> Unit,
+        onRename: () -> Unit,
+        onCompress: () -> Unit,
+        onShare: () -> Unit,
+        onExit: () -> Unit,
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    SelectionActionButton(stringResource(R.string.sel_all), Icons.Rounded.SelectAll, true, onSelectAll, Modifier.weight(1f))
+                    SelectionActionButton(stringResource(R.string.sel_copy), Icons.Rounded.ContentCopy, selectedCount > 0, onCopy, Modifier.weight(1f))
+                    SelectionActionButton(stringResource(R.string.sel_move), Icons.AutoMirrored.Rounded.DriveFileMove, selectedCount > 0, onMove, Modifier.weight(1f))
+                    SelectionActionButton(stringResource(R.string.sel_delete), Icons.Rounded.Delete, selectedCount > 0, onDelete, Modifier.weight(1f), destructive = true)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    SelectionActionButton(stringResource(R.string.sel_rename), Icons.Rounded.DriveFileRenameOutline, selectedCount == 1, onRename, Modifier.weight(1f))
+                    SelectionActionButton(stringResource(R.string.sel_compress), Icons.Rounded.FolderZip, selectedCount > 0, onCompress, Modifier.weight(1f))
+                    SelectionActionButton(stringResource(R.string.sel_share), Icons.Rounded.Share, selectedCount > 0, onShare, Modifier.weight(1f))
+                    OutlinedButton(
+                        onClick = onExit,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.sel_exit),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun SelectionActionButton(
+        label: String,
+        icon: ImageVector,
+        enabled: Boolean,
+        onClick: () -> Unit,
+        modifier: Modifier = Modifier,
+        destructive: Boolean = false,
+    ) {
+        FilledTonalButton(
+            onClick = onClick,
+            enabled = enabled,
+            colors = if (destructive) {
+                ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            } else {
+                ButtonDefaults.filledTonalButtonColors()
+            },
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+            modifier = modifier,
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(3.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 
     private fun toggleSelect(e: Entry) {
         val p = e.path ?: return
         if (selection.containsKey(p)) selection.remove(p) else selection[p] = e
-        updateChrome()
     }
 
-    private fun selectAll() {
-        shown.forEach { e -> e.path?.let { selection[it] = e } }
-        updateChrome()
+    private fun selectAll(visibleEntries: List<Entry>) {
+        visibleEntries.forEach { e -> e.path?.let { selection[it] = e } }
     }
 
-    private fun exitSelection() {
-        selection.clear()
-        updateChrome()
-    }
-
-    private fun opDeleteSelected() {
+    private fun executeCopyMove(dst: File, move: Boolean) {
         val paths = selection.keys.toList()
-        AlertDialog.Builder(this)
-            .setMessage(getString(R.string.confirm_delete_multi, paths.size))
-            .setPositiveButton(getString(R.string.sel_delete)) { _, _ ->
-                Thread {
-                    val ok = paths.all { p ->
-                        val f = File(p)
-                        (if (f.isDirectory) f.deleteRecursively() else f.delete())
+        Thread {
+            var ok = true
+            for (p in paths) {
+                val src = File(p)
+                ok = ok && runCatching {
+                    if (move) {
+                        src.renameTo(File(dst, src.name)) || (copyRec(src, dst) && src.deleteRecursively())
+                    } else {
+                        copyRec(src, dst)
                     }
-                    runOnUiThread {
-                        toast(getString(if (ok) R.string.op_done else R.string.op_failed))
-                        reload()
-                    }
-                }.start()
+                }.getOrDefault(false)
             }
-            .setNegativeButton(getString(R.string.btn_cancel), null)
-            .show()
-    }
-
-    private fun opRenameSelected() {
-        val e = selection.values.firstOrNull() ?: return
-        renameEntry(e)
-    }
-
-    /**
-     * 重命名（支持更改扩展名以更改格式）。
-     * 扩展名变化时先确认一次，确认后才执行重命名。
-     */
-    private fun renameEntry(e: Entry) {
-        askName(getString(R.string.ops_rename), e.name) { newName ->
-            if (newName.isEmpty() || newName == e.name) return@askName
-            val target = File(e.path!!).parentFile?.let { File(it, newName) } ?: return@askName
-            if (target.exists()) { toast(getString(R.string.name_exists)); return@askName }
-            val oldExt = e.name.substringAfterLast('.', "")
-            val newExt = newName.substringAfterLast('.', "")
-            val extChanged = !e.isDir && oldExt != newExt && (oldExt.isNotEmpty() || newExt.isNotEmpty())
-            fun doRename() {
-                if (File(e.path!!).renameTo(target)) { toast(getString(R.string.renamed_ok)); reload() } else toast(getString(R.string.op_failed))
+            runOnUiThread {
+                toast(getString(if (ok) R.string.op_done else R.string.op_failed))
+                reload()
             }
-            if (extChanged) {
-                AlertDialog.Builder(this)
-                    .setTitle(getString(R.string.ops_rename))
-                    .setMessage(getString(R.string.rename_ext_confirm, oldExt.ifEmpty { "—" }, newExt.ifEmpty { "—" }))
-                    .setPositiveButton("OK") { _, _ -> doRename() }
-                    .setNegativeButton(getString(R.string.btn_cancel), null)
-                    .show()
-            } else doRename()
-        }
+        }.start()
     }
 
-    private fun opCopyMove(move: Boolean) {
-        val paths = selection.keys.toList()
-        val verb = if (move) getString(R.string.sel_move) else getString(R.string.sel_copy)
-        pickFolder { dst ->
-            Thread {
-                var ok = true
-                for (p in paths) {
-                    val src = File(p)
-                    ok = ok && runCatching {
-                        if (move) {
-                            src.renameTo(File(dst, src.name)) || (copyRec(src, dst) && src.deleteRecursively())
-                        } else {
-                            copyRec(src, dst)
-                        }
-                    }.getOrDefault(false)
-                }
-                runOnUiThread {
-                    toast(getString(if (ok) R.string.op_done else R.string.op_failed))
-                    reload()
-                }
-            }.start()
+    private fun performRename(entry: Entry, newName: String) {
+        val path = entry.path ?: return
+        val target = File(path).parentFile?.let { File(it, newName) } ?: return
+        if (File(path).renameTo(target)) {
+            toast(getString(R.string.renamed_ok))
+            reload()
+        } else {
+            toast(getString(R.string.op_failed))
         }
     }
 
@@ -344,28 +989,31 @@ class FileListActivity : AppCompatActivity() {
         val out = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "selected_$stamp.zip")
         toast(getString(R.string.compress_started, out.name))
         Thread {
-            val job = com.limao.unzip.ObjectGraph.compressor.submit(
-                com.limao.unzip.engine.api.CompressRequest(
+            val job = ObjectGraph.compressor.submit(
+                CompressRequest(
                     source = PathsCompressSource(paths),
-                    output = com.limao.unzip.io.AndroidFileArchiveOutput(out),
-                    format = com.limao.unzip.engine.api.CreateFormat.ZIP,
+                    output = AndroidFileArchiveOutput(out),
+                    format = CreateFormat.ZIP,
                 ),
             )
-            val r = kotlinx.coroutines.runBlocking { job.await() }
-            if (r !is com.limao.unzip.engine.api.ExtractResult.Completed) {
+            val r = runBlocking { job.await() }
+            if (r !is ExtractResult.Completed) {
                 runCatching { File(out.parentFile, out.name + ".part").delete() }
             }
             runOnUiThread {
-                toast(getString(if (r is com.limao.unzip.engine.api.ExtractResult.Completed) R.string.compress_done else R.string.op_failed, out.name))
-                if (r is com.limao.unzip.engine.api.ExtractResult.Completed) reload()
+                toast(getString(if (r is ExtractResult.Completed) R.string.compress_done else R.string.op_failed, out.name))
+                if (r is ExtractResult.Completed) reload()
             }
         }.start()
     }
 
     private fun opShareSelected() {
         val files = selection.keys.filter { File(it).isFile }
-        if (files.isEmpty()) { toast(getString(R.string.share_none)); return }
-        val uris = ArrayList<android.net.Uri>(files.size)
+        if (files.isEmpty()) {
+            toast(getString(R.string.share_none))
+            return
+        }
+        val uris = ArrayList<Uri>(files.size)
         for (p in files) {
             runCatching { uris.add(FileProvider.getUriForFile(this, "$packageName.fileprovider", File(p))) }
         }
@@ -378,216 +1026,54 @@ class FileListActivity : AppCompatActivity() {
             .onFailure { toast(getString(R.string.share_none)) }
     }
 
-    private fun pickFolder(onOk: (File) -> Unit) {
-        var cur = File(Environment.getExternalStorageDirectory().absolutePath)
-        val listView = ListView(this).apply { divider = null }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(cur.absolutePath)
-            .setView(listView)
-            .setPositiveButton(getString(R.string.pick_here), null)
-            .setNeutralButton(getString(R.string.pick_up), null)
-            .setNegativeButton(getString(R.string.btn_cancel), null)
-            .create()
-        fun refresh() {
-            dialog.setTitle(cur.absolutePath)
-            val dirs = (cur.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") } ?: emptyList())
-                .sortedBy { it.name.lowercase() }
-            listView.adapter = object : BaseAdapter() {
-                override fun getCount() = dirs.size
-                override fun getItem(position: Int) = dirs[position]
-                override fun getItemId(position: Int) = position.toLong()
-                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
-                    TextView(this@FileListActivity).apply {
-                        text = "📁 ${dirs[position].name}"
-                        textSize = 15f
-                        setPadding(28, 24, 28, 24)
-                    }
-            }
-            listView.setOnItemClickListener { _, _, i, _ -> cur = dirs[i]; refresh() }
-        }
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { onOk(cur); dialog.dismiss() }
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { cur = cur.parentFile ?: cur; refresh() }
-        }
-        refresh()
-        dialog.show()
-    }
-
-    private fun buildDocChips(root: LinearLayout) {
-        val scroll = HorizontalScrollView(this).apply {
-            setBackgroundColor(UiTheme.card())
-            isHorizontalScrollBarEnabled = false
-        }
-        chipsRow = LinearLayout(this).apply { setPadding(24, 8, 24, 20) }
-        FileItems.DOC_GROUPS.forEachIndexed { i, label ->
-            val chip = TextView(this).apply {
-                text = label; textSize = 13f
-                setPadding(28, 10, 28, 10)
-                setTextColor(if (i == 0) UiTheme.accent() else UiTheme.textTertiary())
-                setBackgroundResource(if (i == 0) R.drawable.chip_selected else R.drawable.chip_normal)
-                setOnClickListener { selectDocGroup(i) }
-                tag = i
-            }
-            chipsRow!!.addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = 20 })
-        }
-        scroll.addView(chipsRow)
-        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    private fun copyPath(path: String) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("path", path))
+        toast(getString(R.string.copied))
     }
 
     private fun reload() {
-        loading.visibility = View.VISIBLE
-        emptyView.visibility = View.GONE
-        listView.visibility = View.GONE
-        Thread {
-            val list: List<Entry> = when (mode) {
-                "archives" -> ArchiveScanner.scanRoots(this).map {
-                    val extracted = ExtractHistory.lookup(this, it.file.absolutePath)
-                    Entry(
-                        it.name, it.file.absolutePath, null, it.size, it.lastModified, false, "📦",
-                        if (extracted != null) getString(R.string.extracted_badge) else getString(R.string.cat_archives),
-                    )
-                }
-                "download" -> FileItems.netdiskDownloads(500)
-                "images" -> FileItems.images(this)
-                "video" -> FileItems.videos(this)
-                "audio" -> FileItems.audio(this)
-                "docs" -> FileItems.docs(this)
-                "apk" -> FileItems.apks(this)
-                "recent" -> FileItems.recentMixed(this)
-                "browser" -> FileItems.listDir(File(browserPath!!), archiveOnly = false)
-                else -> emptyList()
+        reloadJob?.cancel()
+        isLoading = true
+        loadError = false
+        reloadJob = lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { loadEntries() }
             }
-            runOnUiThread {
-                items = list
-                selection.clear() // 刷新后路径可能变化，清空选择
-                applyFilter()
-                opsBar?.visibility = View.GONE
-                compressRow?.visibility = if (mode == "browser") View.VISIBLE else View.GONE
-                loading.visibility = View.GONE
-            }
-        }.start()
-    }
-
-    private fun applyFilter() {
-        shown = items.filter { e ->
-            !FileItems.isInternalTemp(e.name) &&
-                (mode != "docs" || docFilter == 0 || FileItems.docGroup(e.name) == docFilter - 1) &&
-                (searchQuery.isEmpty() || e.name.contains(searchQuery, ignoreCase = true))
+            val selectedPaths = selection.keys + restoredSelection
+            items = result.getOrDefault(emptyList())
+            selection.clear()
+            items.forEach { entry -> if (entry.path in selectedPaths) selection[entry.path!!] = entry }
+            restoredSelection = emptySet()
+            loadError = result.isFailure
+            isLoading = false
         }
-        countView.text = if (searchQuery.isEmpty()) {
-            getString(R.string.count_items, shown.size)
-        } else {
-            getString(R.string.search_badge, shown.size, searchQuery)
+    }
+
+    private fun loadEntries(): List<Entry> = when (mode) {
+        "archives" -> ArchiveScanner.scanRoots(this).map {
+            val extracted = ExtractHistory.lookup(this, it.file.absolutePath)
+            Entry(
+                it.name,
+                it.file.absolutePath,
+                null,
+                it.size,
+                it.lastModified,
+                false,
+                "📦",
+                if (extracted != null) getString(R.string.extracted_badge) else getString(R.string.cat_archives),
+            )
         }
-        emptyView.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
-        listView.visibility = if (shown.isEmpty()) View.GONE else View.VISIBLE
-        adapter.notifyDataSetChanged()
+        "download" -> FileItems.netdiskDownloads(500)
+        "images" -> FileItems.images(this)
+        "video" -> FileItems.videos(this)
+        "audio" -> FileItems.audio(this)
+        "docs" -> FileItems.docs(this)
+        "apk" -> FileItems.apks(this)
+        "recent" -> FileItems.recentMixed(this)
+        "browser" -> FileItems.listDir(File(browserPath!!), archiveOnly = false)
+        else -> emptyList()
     }
-
-    private fun selectDocGroup(i: Int) {
-        docFilter = i
-        chipsRow?.let { row ->
-            for (c in 0 until row.childCount) {
-                val chip = row.getChildAt(c) as TextView
-                val sel = chip.tag == i
-                chip.setTextColor(if (sel) UiTheme.accent() else UiTheme.textTertiary())
-                chip.setBackgroundResource(if (sel) R.drawable.chip_selected else R.drawable.chip_normal)
-            }
-        }
-        applyFilter()
-    }
-
-    private fun showSearchDialog() {
-        val input = EditText(this).apply { hint = getString(R.string.search_hint); setText(searchQuery) }
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.search_hint))
-            .setView(input)
-            .setPositiveButton("OK") { _, _ ->
-                searchQuery = input.text.toString().trim()
-                applyFilter()
-            }
-            .setNeutralButton(getString(R.string.btn_cancel), null)
-            .show()
-    }
-
-    private fun showNewDialog() {
-        val dir = File(browserPath ?: return)
-        AlertDialog.Builder(this)
-            .setItems(arrayOf(getString(R.string.new_folder), getString(R.string.new_file))) { _, which ->
-                askName(getString(if (which == 0) R.string.new_folder else R.string.new_file), "new_${System.currentTimeMillis() / 1000}") { name ->
-                    val target = File(dir, name)
-                    if (target.exists()) {
-                        toast(getString(R.string.name_exists))
-                    } else {
-                        val ok = if (which == 0) target.mkdirs() else target.createNewFile()
-                        toast(getString(if (ok) R.string.created_ok else R.string.toast_cant_open, name))
-                        if (ok) reload()
-                    }
-                }
-            }
-            .setNegativeButton(getString(R.string.btn_cancel), null)
-            .show()
-    }
-
-    private fun askName(title: String, prefill: String, onOk: (String) -> Unit) {
-        val input = EditText(this).apply { hint = getString(R.string.input_name); setText(prefill); setSelectAllOnFocus(true) }
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setView(input)
-            .setPositiveButton("OK") { _, _ -> onOk(input.text.toString().trim()) }
-            .setNegativeButton(getString(R.string.btn_cancel), null)
-            .show()
-    }
-
-    // ---------- 长按操作（MT 管理器式） ----------
-
-    private fun showOps(e: Entry) {
-        val actions = ArrayList<Pair<String, () -> Unit>>()
-        if (e.path != null) {
-            if (isTextName(e.name)) actions.add(getString(R.string.ops_edit) to { openEditor(File(e.path!!)) })
-            actions.add(getString(R.string.ops_rename) to { renameEntry(e) })
-            actions.add(getString(R.string.ops_delete) to {
-                AlertDialog.Builder(this)
-                    .setMessage(getString(R.string.delete_confirm, e.name))
-                    .setPositiveButton(getString(R.string.ops_delete)) { _, _ ->
-                        val f = File(e.path!!)
-                        val ok = if (f.isDirectory) f.deleteRecursively() else f.delete()
-                        toast(getString(if (ok) R.string.deleted_ok else R.string.toast_cant_open, e.name))
-                        if (ok) reload()
-                    }
-                    .setNegativeButton(getString(R.string.btn_cancel), null)
-                    .show()
-            })
-            actions.add(getString(R.string.ops_copy_path) to {
-                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("path", e.path))
-                toast(getString(R.string.copied))
-            })
-        }
-        actions.add(getString(R.string.ops_details) to {
-            val f = e.path?.let { File(it) }
-            val msg = buildString {
-                append("≡ ${e.name}\n")
-                append(getString(R.string.kind_folder).let { if (e.isDir) it else e.kindLabel.ifEmpty { "file" } }).append('\n')
-                if (f != null) {
-                    append(f.absolutePath).append('\n')
-                    if (!e.isDir) append(ErrorCatalog.formatBytes(e.size)).append('\n')
-                    append(dfmt.format(Date(if (e.time > 0) e.time else f.lastModified())))
-                } else {
-                    append(ErrorCatalog.formatBytes(e.size)).append('\n').append(dfmt.format(Date(e.time)))
-                }
-            }
-            AlertDialog.Builder(this).setTitle(getString(R.string.details_title)).setMessage(msg)
-                .setPositiveButton("OK", null).show()
-        })
-        AlertDialog.Builder(this)
-            .setTitle(e.name)
-            .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
-            .setNegativeButton(getString(R.string.btn_cancel), null)
-            .show()
-    }
-
-    private fun isImageName(name: String): Boolean = com.limao.unzip.files.FileItems.iconResFor(name) == com.limao.unzip.R.drawable.ic_image
 
     private fun isTextName(name: String): Boolean {
         val lower = name.lowercase()
@@ -602,7 +1088,6 @@ class FileListActivity : AppCompatActivity() {
     private fun toggleLayout() {
         dualMode = !dualMode
         getSharedPreferences("ui", MODE_PRIVATE).edit().putBoolean("dual", dualMode).apply()
-        recreate()
     }
 
     private fun subOf(e: Entry): String = when {
@@ -616,193 +1101,8 @@ class FileListActivity : AppCompatActivity() {
         }
     }
 
-    private inner class ItemAdapter : BaseAdapter() {
-        override fun getCount() = shown.size
-        override fun getItem(position: Int) = shown[position]
-        override fun getItemId(position: Int) = position.toLong()
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val e = shown[position]
-            return if (dualMode) {
-                val h = (convertView?.tag as? DualHolder) ?: buildDualHolder().also { it.cell.tag = it }
-                bindDual(h, e)
-                h.cell
-            } else {
-                val h = (convertView?.tag as? RowHolder) ?: buildRowHolder().also { it.row.tag = it }
-                bindRow(h, e)
-                h.row
-            }
-        }
-    }
-
-    // ---------- 视图回收（行/格构建一次，滚动只重绑内容） ----------
-
-    private inner class RowHolder(
-        val row: LinearLayout, val emoji: TextView, val img: android.widget.ImageView,
-        val badge: TextView, val name: TextView, val sub: TextView,
-    )
-
-    private fun buildRowHolder(): RowHolder {
-        val emoji = TextView(this).apply { gravity = Gravity.CENTER }
-        val img = android.widget.ImageView(this).apply {
-            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-            visibility = View.GONE
-        }
-        val badge = TextView(this).apply {
-            textSize = 12f; gravity = Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt())
-            visibility = View.GONE
-            layoutParams = android.widget.FrameLayout.LayoutParams(dp(18), dp(18), Gravity.BOTTOM or Gravity.END)
-        }
-        val wrap = android.widget.FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(50), dp(50))
-            setBackgroundResource(R.drawable.archive_icon_bg)
-            addView(emoji, android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(img, android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(badge)
-        }
-        val name = TextView(this).apply {
-            textSize = 15f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-        }
-        val sub = TextView(this).apply { textSize = 12f; setTextColor(UiTheme.textSecondary()) }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(28, 22, 28, 22)
-            isHapticFeedbackEnabled = false
-            fitsSystemWindows = false
-        }
-        row.addView(wrap)
-        val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        mid.addView(name)
-        mid.addView(sub)
-        row.addView(mid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = 22 })
-        return RowHolder(row, emoji, img, badge, name, sub)
-    }
-
-    private fun bindRow(h: RowHolder, e: Entry) {
-        val sel = e.path != null && selection.containsKey(e.path)
-        h.row.setBackgroundColor(if (sel) UiTheme.chipBg() else UiTheme.card())
-        h.emoji.text = e.icon
-        h.emoji.visibility = View.VISIBLE
-        h.name.text = e.name
-        h.sub.text = subOf(e)
-        if (inSelect && e.path != null) {
-            h.badge.text = if (sel) "✓" else ""
-            h.badge.setBackgroundResource(if (sel) R.drawable.badge_selected else R.drawable.badge_normal)
-            h.badge.visibility = View.VISIBLE
-        } else {
-            h.badge.visibility = View.GONE
-        }
-        val thumbPath = e.thumbKey?.let { e.path } ?: e.path?.takeIf { Thumbs.hasCover(e.name) }
-        if (thumbPath != null || e.thumbKey != null) {
-            Thumbs.loadInto(this, e.thumbKey ?: e.path ?: e.name, thumbPath, h.img)
-        } else {
-            h.img.visibility = View.GONE
-        }
-        h.row.setOnClickListener { if (inSelect && e.path != null) toggleSelect(e) else onEntry(e) }
-        h.row.setOnLongClickListener { if (e.path != null) toggleSelect(e) else showOps(e); true }
-    }
-
-    private inner class DualHolder(
-        val cell: LinearLayout, val emoji: TextView, val img: android.widget.ImageView,
-        val badge: TextView, val name: TextView, val sub: TextView,
-    )
-
-    private fun buildDualHolder(): DualHolder {
-        val emoji = TextView(this).apply { gravity = Gravity.CENTER }
-        val img = android.widget.ImageView(this).apply {
-            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-            visibility = View.GONE
-        }
-        val badge = TextView(this).apply {
-            textSize = 12f; gravity = Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt())
-            visibility = View.GONE
-            layoutParams = android.widget.FrameLayout.LayoutParams(dp(18), dp(18), Gravity.BOTTOM or Gravity.END)
-        }
-        val wrap = android.widget.FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
-            addView(emoji, android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(img, android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(badge)
-        }
-        val name = TextView(this).apply {
-            textSize = 13f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-        }
-        val sub = TextView(this).apply {
-            textSize = 11f; setTextColor(UiTheme.textSecondary()); maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }
-        val cell = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundResource(R.drawable.dual_cell_bg)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            isHapticFeedbackEnabled = false
-        }
-        cell.addView(wrap)
-        val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        mid.addView(name)
-        mid.addView(sub)
-        cell.addView(mid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(12) })
-        return DualHolder(cell, emoji, img, badge, name, sub)
-    }
-
-    private fun bindDual(h: DualHolder, e: Entry) {
-        val sel = e.path != null && selection.containsKey(e.path)
-        if (sel) h.cell.setBackgroundColor(UiTheme.chipBg())
-        else h.cell.setBackgroundResource(R.drawable.dual_cell_bg)
-        h.emoji.text = e.icon
-        h.emoji.visibility = View.VISIBLE
-        h.name.text = e.name
-        h.sub.text = subOf(e)
-        if (inSelect && e.path != null) {
-            h.badge.text = if (sel) "✓" else ""
-            h.badge.setBackgroundResource(if (sel) R.drawable.badge_selected else R.drawable.badge_normal)
-            h.badge.visibility = View.VISIBLE
-        } else {
-            h.badge.visibility = View.GONE
-        }
-        val thumbPath = e.thumbKey?.let { e.path } ?: e.path?.takeIf { Thumbs.hasCover(e.name) }
-        if (thumbPath != null || e.thumbKey != null) {
-            Thumbs.loadInto(this, e.thumbKey ?: e.path ?: e.name, thumbPath, h.img)
-        } else {
-            h.img.visibility = View.GONE
-        }
-        h.cell.setOnClickListener { if (inSelect && e.path != null) toggleSelect(e) else onEntry(e) }
-        h.cell.setOnLongClickListener { if (e.path != null) toggleSelect(e) else showOps(e); true }
-    }
-
-    /** 打开条目：与首页最近文件共用统一分派器（FileOpener），行为完全一致。 */
     private fun onEntry(e: Entry) {
         FileOpener.open(this, e.name, e.path, e.uri, isDirHint = e.isDir)
-    }
-
-    private fun startExtract(src: File, dst: File, password: String? = null) {
-        // 点击即入队+打开进度弹层，零预检零卡顿；加密在 Worker 内检测，失败后经 NEED_PASSWORD 重试
-        ObjectGraph.resetJobState() // 清掉上一次的进度/终态，避免新进度页错显旧"完成"
-        val request = OneTimeWorkRequestBuilder<ExtractionWorker>()
-            .setInputData(
-                workDataOf(
-                    ExtractionWorker.KEY_SRC_PATH to src.absolutePath,
-                    ExtractionWorker.KEY_DST_PATH to dst.absolutePath,
-                    ExtractionWorker.KEY_PASSWORD to password,
-                ),
-            )
-            .build()
-        WorkManager.getInstance(this).enqueue(request)
-        startActivity(
-            Intent(this, ProgressActivity::class.java)
-                .putExtra(ProgressActivity.EXTRA_NAME, src.name)
-                .putExtra(ProgressActivity.EXTRA_SRC, src.absolutePath)
-                .putExtra(ProgressActivity.EXTRA_DST, dst.absolutePath),
-        )
     }
 
     private fun startCompress(dir: File, format: CreateFormat) {
@@ -810,7 +1110,7 @@ class FileListActivity : AppCompatActivity() {
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
             "${dir.name}.${format.extension}",
         )
-        ObjectGraph.resetJobState() // 清掉上一次的进度/终态
+        ObjectGraph.resetJobState()
         val request = OneTimeWorkRequestBuilder<CompressWorker>()
             .setInputData(
                 workDataOf(
@@ -826,10 +1126,8 @@ class FileListActivity : AppCompatActivity() {
     }
 
     private fun toast(msg: String) {
-        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
-
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     companion object {
         const val EXTRA_MODE = "mode"

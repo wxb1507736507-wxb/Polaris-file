@@ -20,7 +20,7 @@ Polaris File 是一款面向移动办公与日常文件管理场景的 Android �
 
 ### 一、文件管理
 
-- **分类首页**：QQ 浏览器式布局，集成存储卡容量视图、11 类内容宫格（压缩包、网盘下载、图片、视频、音频、文档、安装包、全部文件、存储分析、最近、WebDAV）与最近文件动态列表，各类目实时计数。
+- **分类首页**：Material 3 Expressive（M3E）Compose 界面，集成存储卡容量视图、11 类内容宫格（压缩包、网盘下载、图片、视频、音频、文档、安装包、全部文件、存储分析、最近、WebDAV）与最近文件动态列表，各类目实时计数。
 - **多模式浏览**：文件夹树形浏览、双列 / 单列布局一键切换、全局关键字搜索。
 - **批量操作**：长按进入多选模式，支持批量复制、移动、删除、重命名、分享与压缩；操作过程实时反馈，结果可追溯。
 - **最近文件**：基于 MediaStore 全类型检索，按修改时间倒序聚合展示，图片与视频直接呈现封面缩略图。
@@ -94,6 +94,15 @@ Polaris File 是一款面向移动办公与日常文件管理场景的 Android �
 - **7 项 RAR 专项用例**：RAR4 / RAR5 明文与加密、错误密码结构化报错、rarlab 官方真实样例。
 - **WebDAV 真实服务端走查**：PROPFIND / GET / PUT / DELETE 四操作全链路验证。
 - **全界面人工走查**：解压、编辑、压缩、六大查看器、存储分析、主题与语言切换，逐屏截图核对。
+- **M3E UI 回归用例**：覆盖搜索与多选在页面重建后的恢复、列表/网格切换、浏览器默认路径、压缩格式选择、非法文件名拒绝、应用内语言切换、WebDAV 空目录，以及解压完成/取消终态。
+
+### M3E 界面
+
+首页（文件 / 工具 / 设置）、文件浏览器、WebDAV、存储分析、解压进度、APK 安装器和 GIF 转换页面采用 AndroidX 官方 Compose Material 3 组件：`MaterialExpressiveTheme`、`ShortNavigationBar`、`LargeFlexibleTopAppBar`、`SegmentedListItem`、`SplitButtonLayout`、Connected `TonalToggleButton`、`LinearWavyProgressIndicator`、`ContainedLoadingIndicator` 和 `MaterialShapes`。
+
+主题沿用应用的日间 / 夜间 / 跟随系统偏好，Android 12+ 使用系统动态色。组件封装位于 `app/src/main/kotlin/com/limao/unzip/ui/`。阅读器、媒体播放及文档解析继续使用各自现有实现。
+
+依赖固定为 Compose BOM `2025.12.01` 与 Material 3 `1.5.0-alpha18`，以匹配当前 AGP `8.13.2`、Kotlin `2.2.0` 和 compileSdk `36`。M3E API 使用官方实验性接口；升级时需同时核查 API 与最低 SDK / AGP 要求。
 
 ---
 
@@ -126,6 +135,14 @@ Polaris File 是一款面向移动办公与日常文件管理场景的 Android �
 ./gradlew :app:assembleRelease      # 需 Android SDK + NDK
 ./gradlew :engine:test              # 引擎层 JVM 单元测试（无 SDK 可运行）
 ./gradlew :app:connectedDebugAndroidTest   # 端到端 instrumented 测试（需设备）
+```
+
+若仅验证 UI，且已自行提供可信的 `libxe.so` 与 `libzstd.so`（分别置于 `app/src/main/jniLibs/arm64-v8a/` 和 `x86_64/`），可显式使用预编译 native 模式；缺少任一库会在配置时失败。默认构建仍从 CMake 源码编译，不会静默跳过 native 引擎。
+
+```bash
+./gradlew :app:assembleDebug -PusePrebuiltNative=true
+./gradlew :app:connectedDebugAndroidTest -PusePrebuiltNative=true \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.limao.unzip.M3EUiTest
 ```
 
 ## 版本沿革

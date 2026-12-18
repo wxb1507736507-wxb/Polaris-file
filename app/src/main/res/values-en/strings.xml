@@ -1,5 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="navigate_back">Back</string>
+    <string name="view_list">Switch to list</string>
+    <string name="view_grid">Switch to grid</string>
+    <string name="more_actions">More actions</string>
+    <string name="archive_format">Archive format</string>
+    <string name="retry">Retry</string>
+    <string name="filter_all">All</string>
+    <string name="filter_spreadsheets">Spreadsheets</string>
+    <string name="filter_slides">Slides</string>
+    <string name="filter_text">Text</string>
+    <string name="filter_other">Other</string>
+    <string name="archive_encrypted">This archive is encrypted</string>
+    <string name="archive_password">Password</string>
+    <string name="retry_password">Retry with password</string>
+    <string name="progress_aborted">Task cancelled</string>
     <string name="app_name">Polaris File</string>
 
     <!-- Notifications -->
